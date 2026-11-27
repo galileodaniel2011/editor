@@ -498,7 +498,7 @@ function vPlanilla(){
   const con = vis.filter(x => x.c.horas>0 || x.f.tipo==='fijo'), sin = vis.filter(x => !(x.c.horas>0 || x.f.tipo==='fijo'));
   const tarjeta = ({f,i,c}) => `<li><button class="fila" onclick="abrirEditor(${i})" aria-label="Editar horas de ${esc(f.nombre)}">
     <span class="l1"><span class="nom">${esc(f.nombre)}</span><span class="pago num">${fmt(c.neto)}</span></span>
-    <span class="dias7 num">${f.horas.map((h,k)=>`<span class="${+h>REGLAS.jornadaDiaria?'extra':(+h?'':'cero')}"><small>${DIAS_C[k]}</small>${+h?horasTxt(+h):'–'}</span>`).join('')}</span>
+    <span class="dias7 num">${f.horas.map((h,k)=>`<span class="${+h?'':'cero'}"><small>${DIAS_C[k]}</small>${+h?horasTxt(+h):'–'}</span>`).join('')}</span>
     <span class="l2 num"><span>${f.tipo==='fijo' ? 'Pago fijo semanal' : `${horasTxt(c.horas)} h a ${fmt(f.tarifa)}`}${+f.hijos?`, siembra ${fmt(c.siembra)}`:''}${c.descuentos?`, descuentos ${fmt(c.descuentos)}`:''}</span>
       ${(sal[f.nombre]||0)>0.5 ? `<span class="debe">Debe ${fmt(sal[f.nombre])}</span>` : ''}</span></button></li>`;
   app(`
@@ -513,14 +513,14 @@ function vPlanilla(){
   </section>
   <div class="solo-cel">
     <input class="buscar" type="search" placeholder="Buscar trabajador" value="${esc(filtro)}" oninput="filtro=this.value;vPlanilla();const b=document.querySelector('.buscar');b.focus();b.setSelectionRange(b.value.length,b.value.length)" aria-label="Buscar trabajador">
-    <p style="color:var(--tinta2);font-size:var(--t-s);margin:10px 4px 0">Toque un nombre para cambiar sus horas. En dorado, los días con más de ${REGLAS.jornadaDiaria} horas.</p>
+    <p style="color:var(--tinta2);font-size:var(--t-s);margin:10px 4px 0">Toque un nombre para cambiar sus horas.</p>
     <div class="panel" style="margin-top:12px"><ul class="lista">${con.map(tarjeta).join('') || `<li class="vacio">${semanaVacia(s)?`Semana ${s.numero} lista. Toque un nombre abajo para anotar sus horas.`:'Nadie coincide con la búsqueda.'}</li>`}</ul></div>
     ${sin.length ? `<h2 class="grupo">Sin horas esta semana</h2><div class="panel"><ul class="lista">${sin.map(tarjeta).join('')}</ul></div>` : ''}
   </div>
   <div class="tabla"><table class="num">
     <thead><tr><th>Trabajador</th>${DIAS_L.map((d,k)=>`<th>${d.slice(0,3)}<br><small>${diaDe(s.inicio,k).split(' ')[0]}</small></th>`).join('')}<th>Horas</th><th>Tarifa</th><th>Bruto</th><th>Rebajo</th><th>A pagar</th><th>Debe</th></tr></thead>
     <tbody>${filas.map(({f,i,c}) => `<tr><td><button onclick="abrirEditor(${i})">${esc(f.nombre)}</button>${f.tipo==='fijo'?' <span class="etq">fijo</span>':''}</td>
-      ${f.horas.map((h,k)=>`<td class="${+h>REGLAS.jornadaDiaria?'extra':''}"><input inputmode="decimal" value="${+h||''}" aria-label="${esc(f.nombre)}, ${DIAS_L[k]}" onchange="setH(${i},${k},this.value)"></td>`).join('')}
+      ${f.horas.map((h,k)=>`<td><input inputmode="decimal" value="${+h||''}" aria-label="${esc(f.nombre)}, ${DIAS_L[k]}" onchange="setH(${i},${k},this.value)"></td>`).join('')}
       <td>${horasTxt(c.horas)}</td><td><input class="m" inputmode="numeric" value="${f.tarifa}" aria-label="Tarifa de ${esc(f.nombre)}" onchange="setF(${i},'tarifa',this.value)"></td>
       <td>${fmt(c.bruto)}</td><td><input class="m" inputmode="numeric" value="${+f.rebajo||''}" placeholder="0" aria-label="Rebajo de ${esc(f.nombre)}" onchange="setF(${i},'rebajo',this.value)"></td>
       <td class="apagar">${fmt(c.neto)}</td><td class="${(sal[f.nombre]||0)>0.5?'debe':''}">${(sal[f.nombre]||0)>0.5?fmt(sal[f.nombre]):''}</td></tr>`).join('')}</tbody>
@@ -545,8 +545,8 @@ function pintarEditor(){
   const s = E.semanas[semanaSel], c = calcFila(borrador, s), fijo = borrador.tipo === 'fijo';
   hoja.innerHTML = `<div class="hoja">
     <div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>${esc(borrador.nombre)}</h2><p>Semana ${s.numero}, del ${fecha(s.inicio)} al ${fecha(s.fin)}</p></div>${btnCerrar()}</div>
-    ${DIAS_L.map((d,k) => { const h = +borrador.horas[k]||0; return `<div class="dia ${h>REGLAS.jornadaDiaria?'extra':''}">
-      <span>${d}<small>${diaDe(s.inicio,k)}${h>REGLAS.jornadaDiaria?`, ${horasTxt(h-REGLAS.jornadaDiaria)} h extra`:''}</small></span>
+    ${DIAS_L.map((d,k) => { const h = +borrador.horas[k]||0; return `<div class="dia">
+      <span>${d}<small>${diaDe(s.inicio,k)}</small></span>
       <button class="paso" onclick="paso(${k},-0.5)" aria-label="Restar media hora el ${d}">−</button>
       <input class="num" inputmode="decimal" value="${horasTxt(h)}" aria-label="Horas del ${d}" onchange="borrador.horas[${k}]=num(this.value);pintarEditor()">
       <button class="paso" onclick="paso(${k},0.5)" aria-label="Sumar media hora el ${d}">+</button></div>`; }).join('')}
@@ -653,7 +653,7 @@ function vAguinaldo(){
   const tot = ps.reduce((a,p)=>a+p.ag,0);
   app(`<div class="titulo"><h1>Aguinaldo ${REGLAS.aguinaldoHasta.slice(0,4)}</h1></div>
   <section class="sobre"><p>Total a pagar antes del 20 de diciembre</p><div class="monto num">${fmt(tot)}</div><div class="det"><span>${personasTxt(ps.length)}</span></div></section>
-  <section class="panel"><h2>Cómo se calcula</h2><p class="nota">Todo lo que ganó cada persona del 1 de diciembre al 30 de noviembre (con horas extra), dividido entre 12. Quien entró o salió durante el año recibe la parte que le toca. Toque un nombre para sumar días que no estén en el Excel.</p></section>
+  <section class="panel"><h2>Cómo se calcula</h2><p class="nota">Todo lo que ganó cada persona del 1 de diciembre al 30 de noviembre dividido entre 12. Quien entró o salió durante el año recibe la parte que le toca. Toque un nombre para sumar días que no estén en el Excel.</p></section>
   <div class="panel"><ul class="lista">${ps.map(p => `<li><button class="fila" onclick="formAjuste('${encodeURIComponent(p.nombre)}')">
     <span class="l1"><span class="nom">${esc(p.nombre)}</span><span class="pago num">${fmt(p.ag)}</span></span>
     <span class="l2 num"><span>Ganó ${fmt(p.brutoAgui)}${p.aj?` + ajuste ${fmt(p.aj)}`:''}</span><span>${p.semanas} semanas</span></span></button></li>`).join('')}</ul></div>`);
@@ -689,7 +689,7 @@ function vPersonas(){
   const act = ps.filter(p=>p.ultima>=lim), ant = ps.filter(p=>!(p.ultima>=lim));
   const admin = rol() === 'admin', tels = E.telefonos || {};
   const fila = p => { const dentro = `<span class="l1"><span class="nom">${esc(p.nombre)}</span><span class="pago num" style="font-size:var(--t-m)">${admin ? fmt(p.bruto) : ''}</span></span>
-    <span class="l2 num"><span>${p.semanas} semanas, ${horasTxt(p.horas)} h${p.extra?` (${horasTxt(p.extra)} extra)`:''}</span><span>${admin ? (tels[p.nombre] ? 'WhatsApp '+fmtTel(tels[p.nombre]) : 'Sin WhatsApp') : ''}</span></span>`;
+    <span class="l2 num"><span>${p.semanas} semanas, ${horasTxt(p.horas)} h</span><span>${admin ? (tels[p.nombre] ? 'WhatsApp '+fmtTel(tels[p.nombre]) : 'Sin WhatsApp') : ''}</span></span>`;
     return admin ? `<li><button class="fila" onclick="formTelefono('${encodeURIComponent(p.nombre)}')" aria-label="Número de WhatsApp de ${esc(p.nombre)}">${dentro}</button></li>` : `<li class="fila" style="cursor:default">${dentro}</li>`; };
   app(`<div class="titulo"><h1>Trabajadores</h1></div>
   <p style="color:var(--tinta2);font-size:var(--t-s);margin-top:4px">"Daniel G" y "Daniel" son personas distintas.${admin ? ' Toque un nombre para guardar su WhatsApp y mandarle sus comprobantes.' : ''}</p>
@@ -1354,9 +1354,8 @@ async function imagenComprobante(d){
   let y = 250;
   const cw = (W - 80 - 6*8) / 7;
   f.horas.forEach((h, k) => {
-    const x = 40 + k*(cw+8), extra = +h > REGLAS.jornadaDiaria;
-    g.fillStyle = extra ? '#FCEBB0' : '#EEF2EA'; g.beginPath(); g.roundRect(x, y, cw, 78, 10); g.fill();
-    if (extra){ g.strokeStyle = '#F2B705'; g.lineWidth = 2; g.stroke(); }
+    const x = 40 + k*(cw+8);
+    g.fillStyle = '#EEF2EA'; g.beginPath(); g.roundRect(x, y, cw, 78, 10); g.fill();
     t(DIAS_C[k], x + cw/2, y + 28, 18, 400, '#4E5A47', 'center'); t(+h ? horasTxt(+h) : '–', x + cw/2, y + 62, 26, 700, '#16210F', 'center');
   });
   y += 120;
