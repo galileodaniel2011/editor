@@ -101,8 +101,8 @@ body.sin-sesion main{padding:0 16px;max-width:none}
 .instalar svg{flex:none}
 .instalar p{flex:1;font-size:var(--t-s);color:var(--tinta2)}
 /* ===== Piezas ===== */
-.pestanas{display:flex;gap:4px;background:var(--hoja);border:1px solid var(--linea);border-radius:14px;padding:4px;margin:12px 0 4px}
-.pestanas button{flex:1;min-height:44px;border:0;border-radius:10px;background:none;font-weight:600;color:var(--tinta2);cursor:pointer}
+.pestanas{display:flex;gap:2px;background:var(--hoja);border:1px solid var(--linea);border-radius:14px;padding:4px;margin:12px 0 4px}
+.pestanas button{flex:1;min-width:0;min-height:44px;border:0;border-radius:10px;background:none;font-weight:600;color:var(--tinta2);cursor:pointer;font-size:14px;letter-spacing:-.2px;padding:0 2px;white-space:nowrap}
 .pestanas button[aria-selected="true"]{background:var(--corona);color:var(--btn-tinta);font-weight:800}
 .segmentos{display:flex;gap:6px;margin-top:2px}
 .segmentos button{flex:1;min-height:48px;border-radius:12px;border:1px solid var(--linea);background:var(--fondo);font-weight:600;cursor:pointer}
@@ -468,6 +468,7 @@ function vInicio(){
   <div class="acciones"><button class="btn" onclick="semanaSel=${E.semanas.length-1};ir('planilla')">Abrir la semana ${s.numero}</button>
     <button class="btn sec" onclick="formSemanaNueva()">Semana nueva</button></div>
   ${enApp() ? '' : `<section class="panel instalar">${PINA}<p>Instálela en su teléfono: se abre como app y funciona sin señal.</p><button class="btn sec chico" onclick="instalarApp()">Instalar</button></section>`}
+  ${panelCampo(s)}
   <section class="panel"><h2>En lo que va del año</h2>
     <dl class="datos num">
       <dt>Pagado en salarios</dt><dd>${fmt(anio)}</dd>
@@ -803,14 +804,14 @@ const textoUnidades = m => Object.entries(m).map(([u, n]) => cant(n, u)).join(',
 const totalVenta = v => v.cantidad * v.precio;
 let pestCosecha = 'cosecha';
 function pestanas(){
-  const ps = rol() === 'admin' ? [['cosecha','Cosecha'],['ventas','Ventas'],['lotes','Lotes']] : [['cosecha','Cosecha']];
+  const ps = rol() === 'admin' ? [['cosecha','Cosecha'],['ventas','Ventas'],['resumen','Resumen'],['lotes','Lotes']] : [['cosecha','Cosecha']];
   if (ps.length < 2) return '';
   return `<div class="pestanas" role="tablist">${ps.map(([k,t]) => `<button role="tab" aria-selected="${k===pestCosecha}" onclick="pestCosecha='${k}';vCosecha()">${t}</button>`).join('')}</div>`;
 }
 function vCosecha(){
   if (rol() !== 'admin') pestCosecha = 'cosecha';
   semanaSel = Math.max(0, Math.min(semanaSel, E.semanas.length-1));
-  ({cosecha: vCosechaReg, ventas: vVentas, lotes: vLotes})[pestCosecha]();
+  ({cosecha: vCosechaReg, ventas: vVentas, resumen: vResumenCampo, lotes: vLotes})[pestCosecha]();
 }
 function vCosechaReg(){
   const s = E.semanas[semanaSel], regs = (E.cosechas||[]).filter(c => enSemana(c.fecha, s)).sort((a,b) => b.fecha.localeCompare(a.fecha));
@@ -876,7 +877,8 @@ function vVentas(){
   ${pestanas()}${selectorSemana('vCosecha')}
   <section class="panel cifra-siembra">
     <p class="grande num">${fmt(total)}</p><p class="rotulo">vendido esta semana${vs.length ? `: ${esc(textoUnidades(porUnidad(vs)))}` : ''}</p>
-    <dl class="datos num"><dt>Ya cobrado</dt><dd>${fmt(cobrado)}</dd><dt>Le deben de esta semana</dt><dd class="${total-cobrado>0?'debe':''}">${fmt(total - cobrado)}</dd></dl></section>
+    <dl class="datos num"><dt>Ya cobrado</dt><dd>${fmt(cobrado)}</dd><dt>Le deben de esta semana</dt><dd class="${total-cobrado>0?'debe':''}">${fmt(total - cobrado)}</dd>
+      ${sinVender(s) ? `<dt>Cosechado y sin vender</dt><dd>${esc(sinVender(s))}</dd>` : ''}</dl></section>
   <h2 class="grupo">Quién le debe (todas las semanas): ${fmt(totPend)}</h2>
   <div class="panel"><ul class="lista">${Object.entries(porCliente).sort((a,b) => b[1]-a[1]).map(([c, m]) => `<li><button class="fila" onclick="cobrosCliente('${encodeURIComponent(c)}')">
     <span class="l1"><span class="nom">${esc(c)}</span><span class="pago debe num">${fmt(m)}</span></span>
@@ -902,6 +904,7 @@ function formVenta(id){
     <div class="total-hoja num"><span>Total de la venta</span><b id="ve-t">₡0</b></div>
     <p class="error-txt" id="ve-err"></p>
     <button class="btn ancho" onclick="guardarVenta('${id||''}')">Guardar venta</button>
+    ${id ? `<button class="btn sec ancho" onclick="reciboVenta('${id}')">Enviar recibo al cliente</button>` : ''}
     ${id ? `<button class="btn peligro ancho" onclick="if(confirm('¿Borrar esta venta?')){cambiar({t:'borrarVenta',id:'${id}'});hoja.close();vCosecha()}">Borrar</button>` : ''}</div>`;
   hoja.showModal(); calcVenta();
 }
@@ -926,7 +929,8 @@ function cobrosCliente(cod){
   hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>${esc(c)}</h2><p>Ventas sin cobrar: ${fmt(pend.reduce((a,v) => a + totalVenta(v), 0))}</p></div>${btnCerrar()}</div>
     <p class="nota-hoja">Marque las ventas que ya le pagaron.</p>
     <div class="marcas una">${pend.map(v => `<label class="marca-p"><input type="checkbox" value="${v.id}"><span class="num">${fecha(v.fecha)}: ${cant(v.cantidad, v.unidad)}, ${fmt(totalVenta(v))}</span></label>`).join('')}</div>
-    <button class="btn ancho" onclick="marcarCobradas()">Marcar como cobradas</button></div>`;
+    <button class="btn ancho" onclick="marcarCobradas()">Marcar como cobradas</button>
+    <button class="btn sec ancho" onclick="estadoCuenta('${cod}')">Enviar estado de cuenta por WhatsApp</button></div>`;
   hoja.showModal();
 }
 function marcarCobradas(){
@@ -934,6 +938,117 @@ function marcarCobradas(){
   if (!ids.length) return alert('Marque al menos una venta.');
   ids.forEach(id => { const v = E.ventas.find(x => x.id === id); cambiar({t:'venta', venta:{...v, pagada: true, fechaPago: hoyISO()}}); });
   hoja.close(); vCosecha();
+}
+
+// Cosechado (sin rechazo) menos vendido en la semana, por unidad
+function sinVender(s){
+  const c = porUnidad((E.cosechas||[]).filter(x => enSemana(x.fecha, s) && x.calidad !== 'rechazo'));
+  const v = porUnidad((E.ventas||[]).filter(x => enSemana(x.fecha, s)));
+  const quedan = Object.fromEntries(Object.entries(c).map(([u, n]) => [u, n - (v[u]||0)]).filter(([,n]) => n > 0));
+  return Object.keys(quedan).length ? textoUnidades(quedan) : '';
+}
+function panelCampo(s){
+  if (rol() !== 'admin' || !(lotes().length || (E.ventas||[]).length)) return '';
+  const cs = (E.cosechas||[]).filter(c => enSemana(c.fecha, s)), vs = (E.ventas||[]).filter(v => enSemana(v.fecha, s));
+  const pend = (E.ventas||[]).filter(v => !v.pagada).reduce((a,v) => a + totalVenta(v), 0);
+  return `<section class="panel"><h2>Esta semana en el campo</h2>
+    <dl class="datos num"><dt>Cosechado</dt><dd>${esc(textoUnidades(porUnidad(cs)))}</dd><dt>Vendido</dt><dd>${fmt(vs.reduce((a,v) => a + totalVenta(v), 0))}</dd>
+    <dt>Le deben los clientes</dt><dd class="${pend>0?'debe':''}">${fmt(pend)}</dd></dl>
+    <div style="padding:0 16px 16px"><button class="btn sec ancho" onclick="semanaSel=${E.semanas.length-1};pestCosecha='cosecha';ir('cosecha')">Ver cosecha y ventas</button></div></section>`;
+}
+const MESES_L = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','setiembre','octubre','noviembre','diciembre'];
+function vResumenCampo(){
+  const cs = E.cosechas || [], vs = E.ventas || [];
+  const meses = [...new Set([...cs, ...vs].map(r => r.fecha.slice(0,7)))].sort().reverse();
+  const fila = m => {
+    const c = cs.filter(x => x.fecha.startsWith(m)), v = vs.filter(x => x.fecha.startsWith(m));
+    // % de rechazo dentro de una sola unidad (cajas primero), para no mezclar cajas con frutas
+    const uR = ['cajas','kg','frutas'].find(u => c.some(x => x.unidad === u)), cU = c.filter(x => x.unidad === uR);
+    const totC = cU.reduce((a,x) => a + x.cantidad, 0), rech = cU.filter(x => x.calidad === 'rechazo').reduce((a,x) => a + x.cantidad, 0);
+    const vCajas = v.filter(x => x.unidad === 'cajas'), cajas = vCajas.reduce((a,x) => a + x.cantidad, 0);
+    const vendido = v.reduce((a,x) => a + totalVenta(x), 0), pend = v.filter(x => !x.pagada).reduce((a,x) => a + totalVenta(x), 0);
+    return `<li class="fila" style="cursor:default">
+      <span class="l1"><span class="nom">${MESES_L[+m.slice(5)-1][0].toUpperCase()+MESES_L[+m.slice(5)-1].slice(1)} ${m.slice(0,4)}</span><span class="pago num">${fmt(vendido)}</span></span>
+      <span class="l2 num"><span>Cosecha: ${esc(textoUnidades(porUnidad(c)))}${totC && rech ? ` (${Math.round(rech/totC*100)}% rechazo)` : ''}</span></span>
+      <span class="l2 num"><span>${cajas ? `Precio promedio: ${fmt(vCajas.reduce((a,x) => a + totalVenta(x), 0) / cajas)} por caja` : 'Sin ventas por caja'}</span>${pend ? `<span class="debe">Debe ${fmt(pend)}</span>` : ''}</span></li>`;
+  };
+  const anioAct = hoyISO().slice(0,4), porCliente = {};
+  vs.filter(v => v.fecha.startsWith(anioAct)).forEach(v => { const p = porCliente[v.cliente] ||= {total:0, pend:0, n:0}; p.total += totalVenta(v); p.n++; if (!v.pagada) p.pend += totalVenta(v); });
+  app(`<div class="titulo"><h1>Cosecha</h1></div>
+  ${pestanas()}
+  <h2 class="grupo">Mes por mes</h2>
+  <div class="panel"><ul class="lista">${meses.map(fila).join('') || '<li class="vacio">Todavía no hay cosecha ni ventas anotadas.</li>'}</ul></div>
+  <h2 class="grupo">Clientes en ${anioAct}</h2>
+  <div class="panel"><ul class="lista">${Object.entries(porCliente).sort((a,b) => b[1].total - a[1].total).map(([c, p]) => `<li class="fila" style="cursor:default">
+    <span class="l1"><span class="nom">${esc(c)}</span><span class="pago num">${fmt(p.total)}</span></span>
+    <span class="l2 num"><span>${p.n} ${p.n===1?'venta':'ventas'}</span>${p.pend ? `<span class="debe">Debe ${fmt(p.pend)}</span>` : '<span>Al día</span>'}</span></li>`).join('') || '<li class="vacio">Sin ventas este año.</li>'}</ul></div>
+  <div class="acciones"><button class="btn sec" onclick="csvCosecha()">Descargar cosecha para Excel</button><button class="btn sec" onclick="csvVentas()">Descargar ventas para Excel</button></div>`);
+}
+const celda = v => { const t = String(v ?? ''); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+const numCsv = n => String(Math.round(n*100)/100).replace('.', ',');
+function csvCosecha(){
+  const l = [['Fecha','Lote','Sector','Cantidad','Unidad','Calidad','Nota'].join(';')];
+  (E.cosechas||[]).slice().sort((a,b) => a.fecha.localeCompare(b.fecha)).forEach(c => { const lo = lotes().find(x => x.id === c.lote) || {};
+    l.push([c.fecha, lo.nombre||'', lo.sector||'', numCsv(c.cantidad), UNID[c.unidad][1], CALID[c.calidad], c.nota].map(celda).join(';')); });
+  bajar('cosecha-las-gemelas.csv', '﻿'+l.join('\n'), 'text/csv');
+}
+function csvVentas(){
+  const l = [['Fecha','Cliente','Lote','Cantidad','Unidad','Precio por unidad','Total','Estado','Fecha de pago','Nota'].join(';')];
+  (E.ventas||[]).slice().sort((a,b) => a.fecha.localeCompare(b.fecha)).forEach(v => {
+    l.push([v.fecha, v.cliente, v.lote ? nomLote(v.lote) : '', numCsv(v.cantidad), UNID[v.unidad][1], numCsv(v.precio), numCsv(totalVenta(v)), v.pagada ? 'Cobrada' : 'Por cobrar', v.fechaPago, v.nota].map(celda).join(';')); });
+  bajar('ventas-las-gemelas.csv', '﻿'+l.join('\n'), 'text/csv');
+}
+// Recibo de venta y estado de cuenta para el cliente
+const fechaLarga = iso => `${+iso.slice(8)} de ${MESES_L[+iso.slice(5,7)-1]} de ${iso.slice(0,4)}`;
+function textoRecibo(v){
+  return ['*Finca Orgánica Las Gemelas*', 'Recibo de venta', '', `Cliente: *${v.cliente}*`, `Fecha: ${fechaLarga(v.fecha)}`,
+    `Piña orgánica${v.lote ? ', ' + nomLote(v.lote) : ''}`, `${cant(v.cantidad, v.unidad)} × ${fmt2(v.precio)}`, '', `*Total: ${fmt(totalVenta(v))}*`,
+    v.pagada ? `Pagado${v.fechaPago ? ' el ' + fechaLarga(v.fechaPago) : ''}. ¡Gracias!` : 'Pendiente de pago.'].join('\n');
+}
+async function imagenRecibo(v){
+  try { await document.fonts.ready; } catch(e){}
+  const W = 720, k = 2, fam = '"Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,sans-serif';
+  const cv = document.createElement('canvas'); cv.width = W*k; cv.height = 620*k;
+  const g = cv.getContext('2d'); g.scale(k, k);
+  const t = (x0, x, y, tam, peso = 400, color = '#16210F', al = 'left') => { g.font = `${peso} ${tam}px ${fam}`; g.fillStyle = color; g.textAlign = al; g.fillText(x0, x, y); };
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, 620); g.fillStyle = '#2E5B37'; g.fillRect(0, 0, W, 112);
+  t('Finca Orgánica Las Gemelas', 40, 52, 30, 800, '#fff'); t('Recibo de venta', 40, 88, 22, 400, '#DCE8D8');
+  t(v.cliente, 40, 172, 40, 800); t(fechaLarga(v.fecha), 40, 210, 21, 400, '#4E5A47');
+  let y = 270;
+  const fila = (a, b) => { t(a, 40, y, 22, 400, '#4E5A47'); t(b, W-40, y, 24, 700, '#16210F', 'right'); g.fillStyle = '#D3DBCB'; g.fillRect(40, y+18, W-80, 1); y += 52; };
+  fila('Producto', 'Piña orgánica'); if (v.lote) fila('Lote', nomLote(v.lote));
+  fila(`${cant(v.cantidad, v.unidad)} × ${fmt2(v.precio)}`, fmt(totalVenta(v)));
+  y += 8; g.fillStyle = '#F2B705'; g.beginPath(); g.roundRect(40, y, W-80, 96, 16); g.fill();
+  t('Total', 68, y + 58, 26, 700, '#1F1A00'); t(fmt(totalVenta(v)), W-68, y + 64, 44, 800, '#1F1A00', 'right');
+  y += 140; t(v.pagada ? `Pagado${v.fechaPago ? ' el ' + fechaLarga(v.fechaPago) : ''}. ¡Gracias!` : 'Pendiente de pago', 40, y, 22, 700, v.pagada ? '#2E5B37' : '#A3391B');
+  y += 46; t('Upala, Alajuela', 40, y, 18, 400, '#4E5A47');
+  const fin = document.createElement('canvas'); fin.width = W*k; fin.height = (y+40)*k; fin.getContext('2d').drawImage(cv, 0, 0);
+  return new Promise(r => fin.toBlob(r, 'image/png'));
+}
+async function reciboVenta(id){
+  const v = E.ventas.find(x => x.id === id);
+  const puedeImagen = !!(navigator.canShare && navigator.canShare({files: [new File([new Blob()], 'x.png', {type: 'image/png'})]}));
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>Recibo para ${esc(v.cliente)}</h2><p>${fecha(v.fecha)}, ${fmt(totalVenta(v))}</p></div>${btnCerrar()}</div>
+    <img class="vista-comp" id="vista-rec" alt="Recibo de venta para ${esc(v.cliente)}">
+    <button class="btn ancho" id="rec-img">${puedeImagen ? 'Enviar imagen por WhatsApp' : 'Descargar imagen'}</button>
+    <button class="btn sec ancho" onclick="window.open('https://wa.me/?text='+encodeURIComponent(textoRecibo(E.ventas.find(x=>x.id==='${id}'))),'_blank')">Enviar como mensaje de texto</button>
+    <button class="btn sec ancho" onclick="formVenta('${id}')">Volver a la venta</button></div>`;
+  if (!hoja.open) hoja.showModal();
+  const blob = await imagenRecibo(v); const img = $('vista-rec'); if (img) img.src = URL.createObjectURL(blob);
+  $('rec-img').onclick = () => compartirImagen(blob, `recibo-${v.cliente}-${v.fecha}.png`.replace(/\s+/g,'-'), `Recibo de venta, ${fecha(v.fecha)}`);
+}
+async function compartirImagen(blob, nombre, texto){
+  const archivo = new File([blob], nombre, {type: 'image/png'});
+  if (navigator.canShare && navigator.canShare({files: [archivo]})){
+    try { await navigator.share({files: [archivo], text: texto}); } catch(e){ if (e.name !== 'AbortError') alert('No se pudo compartir. Use el mensaje de texto.'); }
+  } else bajar(nombre, blob, 'image/png');
+}
+function estadoCuenta(cod){
+  const c = decodeURIComponent(cod), pend = (E.ventas||[]).filter(v => v.cliente === c && !v.pagada).sort((a,b) => a.fecha.localeCompare(b.fecha));
+  const txt = ['*Finca Orgánica Las Gemelas*', 'Estado de cuenta', '', `Cliente: *${c}*`, '', 'Ventas pendientes de pago:',
+    ...pend.map(v => `• ${fecha(v.fecha)}: ${cant(v.cantidad, v.unidad)} × ${fmt2(v.precio)} = ${fmt(totalVenta(v))}`), '',
+    `*Total pendiente: ${fmt(pend.reduce((a,v) => a + totalVenta(v), 0))}*`].join('\n');
+  window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
 }
 
 function vLotes(){
@@ -1034,7 +1149,7 @@ async function imagenComprobante(d){
   y += 136;
   if (saldo > 0.5){ t('Saldo pendiente del préstamo', 40, y, 22, 400, '#4E5A47'); t(fmt(saldo), W-40, y, 24, 700, '#A3391B', 'right'); y += 52; }
   y += 4; t('Upala, Alajuela', 40, y, 18, 400, '#4E5A47');
-  const alto = y + 32, final = document.createElement('canvas'); final.width = W*esc2; final.height = alto*esc2;
+  const alto = y + 40, final = document.createElement('canvas'); final.width = W*esc2; final.height = alto*esc2;
   final.getContext('2d').drawImage(cv, 0, 0);
   return new Promise(r => final.toBlob(r, 'image/png'));
 }
