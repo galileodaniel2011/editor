@@ -419,7 +419,7 @@ const MARCA_GRANDE = `<div class="marca marca-grande">${PINA.replace(/width="34"
 // ===== Navegación =====
 const SECCIONES = [
   ['inicio','Inicio'], ['planilla','Planilla'], ['siembra','Siembra'], ['cosecha','Cosecha'], ['organico','Orgánico'], ['prestamos','Préstamos'], ['aguinaldo','Aguinaldo'],
-  ['vacaciones','Vacaciones'], ['personas','Trabajadores'], ['usuarios','Usuarios'], ['respaldo','Respaldo']
+  ['vacaciones','Vacaciones'], ['personas','Trabajadores'], ['usuarios','Usuarios'], ['respaldo','Excel y respaldo']
 ];
 const POR_ROL = {
   admin: {secciones: SECCIONES.map(s=>s[0]), cel: ['inicio','planilla','siembra','cosecha'], inicio: 'inicio'},
@@ -700,7 +700,8 @@ function vPersonas(){
 // ===== Respaldo =====
 function vRespaldo(){
   const viejo = leerJSON(VIEJO);
-  app(`<div class="titulo"><h1>Respaldo</h1></div>
+  app(`<div class="titulo"><h1>Excel y respaldo</h1></div>
+  <section class="panel" id="excel-panel"><h2>Excel en línea</h2><p class="nota">Cargando…</p></section>
   <section class="panel"><h2>Los datos ya se guardan solos</h2><p class="nota">Todo lo que se anota queda guardado en el servidor y se ve igual en cualquier teléfono. Si quiere, descargue una copia de vez en cuando para tenerla aparte.</p>
     <div style="padding:0 16px 16px;display:flex;flex-direction:column;gap:10px">
       <button class="btn ancho" onclick="exportar()">Descargar copia</button>
@@ -708,6 +709,22 @@ function vRespaldo(){
     </div></section>
   ${viejo && viejo.semanas ? `<section class="panel"><h2>Datos anotados antes en este teléfono</h2><p class="nota">Este teléfono tiene ${viejo.semanas.length} semanas guardadas de antes de usar usuarios. Súbalas solo si esos datos son más nuevos que los del servidor: reemplazan todo.</p>
     <div style="padding:0 16px 16px"><button class="btn peligro ancho" onclick="if(confirm('¿Reemplazar todos los datos del servidor con los de este teléfono?')){cambiar({t:'todo',estado:unirAlias(leerJSON(VIEJO))});semanaSel=E.semanas.length-1;ir('inicio')}">Subir los datos de este teléfono</button></div></section>` : ''}`);
+  pintarExcel(false);
+}
+const haceCuanto = iso => { const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  return m < 1 ? 'hace un momento' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m/60)} h` : `hace ${Math.round(m/1440)} días`; };
+async function pintarExcel(leerAhora){
+  const p = $('excel-panel'); if (!p) return;
+  if (leerAhora) p.querySelector('.nota').textContent = 'Leyendo el Excel…';
+  let r;
+  try { r = await api('excel', leerAhora ? {accion: 'leer'} : undefined); } catch(e){ p.querySelector('.nota').textContent = e.message; return; }
+  if (!$('excel-panel')) return;
+  const e = r.estado, lista = (t, ns) => ns && ns.length ? `<dt>${t}</dt><dd>${ns.map(n => 'semana ' + n).join(', ')}</dd>` : '';
+  p.innerHTML = `<h2>Excel en línea</h2>
+    <p class="nota">${r.configurado ? 'La app lee el Excel de OneDrive cada 30 minutos. Si una semana cambia en el Excel, la app la toma tal como está ahí (los rebajos de préstamo se conservan).' : 'Todavía no hay un Excel conectado.'}</p>
+    ${e ? `<div class="aviso ${e.ok ? 'ok' : 'grave'}"><i></i><div><b>${esc(e.mensaje)}</b><p>Última lectura ${haceCuanto(e.ultima)} (${esc(e.origen)}).</p></div></div>
+      ${(e.cambiadas||[]).length || (e.nuevas||[]).length ? `<dl class="datos">${lista('Semanas actualizadas', e.cambiadas)}${lista('Semanas nuevas', e.nuevas)}</dl>` : ''}` : r.configurado ? '<p class="nota">Todavía no se ha leído. La primera lectura será en menos de 30 minutos.</p>' : ''}
+    ${r.configurado ? `<div style="padding:0 16px 16px"><button class="btn sec ancho" onclick="pintarExcel(true).then(()=>refrescar())">Leer el Excel ahora</button></div>` : ''}`;
 }
 function bajar(nombre, contenido, tipo){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([contenido],{type:tipo})); a.download = nombre; a.click(); }
 function exportar(){ const copia = {}; ['semanas','movimientos','vacTomadas','ajusteAguinaldo','ajustes','telefonos','lotes','cosechas','ventas','insumos','compras','bitacora'].forEach(k => copia[k] = E[k]); bajar('copia-planilla-gemelas-'+new Date().toISOString().slice(0,10)+'.json', JSON.stringify(copia), 'application/json'); }

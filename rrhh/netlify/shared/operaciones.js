@@ -70,6 +70,11 @@
           filas: (op.semana.filas || []).map(limpiarFila).filter(f => f.nombre) });
         return true;
       }
+      case 'semanaCompleta': {   // solo la usa el servidor al traer una semana del Excel (no está en PERMISOS)
+        const s = E.semanas.find(x => x.numero === op.numero); if (!s) return false;
+        s.filas = (op.filas || []).map(limpiarFila).filter(f => f.nombre);
+        return true;
+      }
       case 'borrarSemana': {
         const ult = E.semanas[E.semanas.length - 1];
         if (!ult || ult.numero !== op.numero || E.semanas.length < 2 || !vacia(ult)) return false;

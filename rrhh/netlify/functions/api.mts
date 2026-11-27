@@ -5,6 +5,7 @@ import "../shared/operaciones.js";
 // Datos iniciales sacados del Excel (no está en el repositorio público).
 import semilla from "../datos/semilla.json";
 import siembraExcel from "../datos/siembra.json";
+import { sincronizarExcel } from "../lib/sincronizar.mjs";
 
 const { aplicarOp, permitido } = (globalThis as any).Operaciones;
 const almacen = () => getStore({ name: "planilla-gemelas", consistency: "strong" });
@@ -161,6 +162,13 @@ export default async (req: Request) => {
     if (ruta === "siembra-excel" && req.method === "GET") {
       if (yo.rol !== "admin") return error("Solo el administrador puede traer la siembra.", 403);
       return json({ registros: siembraExcel });
+    }
+
+    // Excel en línea: ver la última lectura o leerlo ahora (solo administrador)
+    if (ruta === "excel") {
+      if (yo.rol !== "admin") return error("Solo el administrador puede ver el Excel.", 403);
+      if (req.method === "POST") await sincronizarExcel(`a mano por ${yo.nombre}`);
+      return json({ configurado: !!Netlify.env.get("EXCEL_URL"), estado: await almacen().get("excel-estado", { type: "json" }) });
     }
 
     // Usuarios (solo administrador)

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@netlify/blobs": "^11.1.12"
+    "@netlify/blobs": "^11.1.12",
+    "exceljs": "^4.4.0"
   }
 }
