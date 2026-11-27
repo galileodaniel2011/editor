@@ -101,6 +101,14 @@ body.sin-sesion main{padding:0 16px;max-width:none}
 .instalar svg{flex:none}
 .instalar p{flex:1;font-size:var(--t-s);color:var(--tinta2)}
 /* ===== Piezas ===== */
+.sub-hoja{font-size:var(--t-m);font-weight:800;color:var(--tinta2);margin-top:4px}
+.cifra-siembra{padding-top:16px}
+.cifra-siembra .grande{font-size:var(--t-xxl);font-weight:800;line-height:1;padding:0 16px;color:var(--corona)}
+.cifra-siembra .rotulo{padding:4px 16px 8px;color:var(--tinta2)}
+.enlace{border:0;background:none;color:var(--corona);font-weight:800;text-decoration:underline;cursor:pointer;padding:0 0 0 8px;font-size:var(--t-s)}
+.barra{display:block;height:10px;border-radius:5px;background:var(--fondo);margin-top:8px;overflow:hidden}
+.barra i{display:block;height:100%;background:var(--corona);border-radius:5px}
+.grande-input{font-size:var(--t-xl)!important;font-weight:800;height:60px!important}
 .titulo{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
 .titulo h1{font-size:var(--t-xl);font-weight:800}
 .semana{display:flex;align-items:center;gap:10px;margin-top:10px}
@@ -232,7 +240,8 @@ const REGLAS = {
   jornadaDiaria: 8,             // horas ordinarias diurnas
   recargoExtra: 1.5,            // horas extra se pagan al 150%
   diasVacPorSemana: 12/50,      // 2 semanas (12 días hábiles) por cada 50 semanas
-  aguinaldoDesde: '2025-12-01', aguinaldoHasta: '2026-11-30'
+  aguinaldoDesde: '2025-12-01', aguinaldoHasta: '2026-11-30',
+  tarifaHijo: 4.5               // pago por cada hijo de piña sembrado (si la semana no tiene otra)
 };
 const minHora = REGLAS.salarioMinimoDia / REGLAS.jornadaDiaria;
 const DIAS = ['Vie','Sáb','Dom','Lun','Mar','Mié','Jue'];
@@ -311,17 +320,22 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { si
 setInterval(refrescar, 60000);
 
 // ===== Cálculos =====
-function calcFila(f){
+const tarifaHijo = s => (s && +s.tarifaHijo > 0) ? +s.tarifaHijo : REGLAS.tarifaHijo;
+// f = fila de un trabajador, s = su semana (para saber cuánto se paga por hijo)
+function calcFila(f, s){
   const horas = f.horas.reduce((a,b)=>a+(+b||0),0);
   const extra = f.horas.reduce((a,b)=>a+Math.max(0,(+b||0)-REGLAS.jornadaDiaria),0);
-  const bruto = f.tipo === 'fijo' ? +f.tarifa : horas * f.tarifa;
+  const salario = f.tipo === 'fijo' ? +f.tarifa : horas * f.tarifa;
+  const siembra = (+f.hijos||0) * tarifaHijo(s);            // destajo: también es salario (cuenta para aguinaldo)
+  const bruto = salario + siembra;
   const extraLegal = f.tipo === 'fijo' ? 0 : extra * f.tarifa * (REGLAS.recargoExtra - 1); // lo que faltaría por recargo
-  return {horas, extra, bruto, extraLegal, neto: bruto - (+f.rebajo||0)};
+  const descuentos = (+f.rebajo||0) + (+f.vales||0);
+  return {horas, extra, salario, siembra, bruto, extraLegal, descuentos, neto: bruto - descuentos};
 }
 function personas(){
   const m = {};
   E.semanas.forEach(s => s.filas.forEach(f => {
-    const c = calcFila(f), p = m[f.nombre] ??= {nombre:f.nombre, semanas:0, dias:0, horas:0, bruto:0, brutoAgui:0, extra:0, extraLegal:0, tarifa:0, tipo:'', ultima:''};
+    const c = calcFila(f, s), p = m[f.nombre] ??= {nombre:f.nombre, semanas:0, dias:0, horas:0, bruto:0, brutoAgui:0, extra:0, extraLegal:0, tarifa:0, tipo:'', ultima:''};
     if (c.horas > 0 || f.tipo === 'fijo'){ p.semanas++; p.ultima = s.fin; }
     p.dias += f.horas.filter(h=>+h>0).length;
     p.horas += c.horas; p.bruto += c.bruto; p.extra += c.extra; p.extraLegal += c.extraLegal;
@@ -342,6 +356,7 @@ const DIAS_C = ['Vi','Sá','Do','Lu','Ma','Mi','Ju'];
 const DIAS_L = ['Viernes','Sábado','Domingo','Lunes','Martes','Miércoles','Jueves'];
 const MES = ['ene','feb','mar','abr','may','jun','jul','ago','set','oct','nov','dic'];
 const personasTxt = n => `${n} ${n===1?'persona':'personas'}`;
+const fmt2 = n => '₡' + (+n).toLocaleString('es-CR', {maximumFractionDigits: 2});
 const fecha = iso => { const [,m,d] = iso.split('-'); return `${+d} ${MES[+m-1]}`; };
 const diaDe = (iso, k) => { const d = new Date(iso+'T12:00'); d.setDate(d.getDate()+k); return `${d.getDate()} ${MES[d.getMonth()]}`; };
 const horasTxt = h => (Math.round(h*10)/10).toLocaleString('es-CR');
@@ -359,6 +374,7 @@ const ICON = {
   respaldo:'<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>',
   mas:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   izq:'<path d="M15 5l-7 7 7 7"/>', der:'<path d="M9 5l7 7-7 7"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  siembra:'<path d="M12 21v-9"/><path d="M12 12c0-4 3-7 8-7 0 5-3 7-8 7z"/><path d="M12 15c0-3-2.5-5-7-5 0 4 2.5 5 7 5z"/><path d="M5 21h14"/>',
   usuarios:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.5"/>',
   instalar:'<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/>',
   salir:'<path d="M10 4H5v16h5"/><path d="M15 8l4 4-4 4M19 12H9"/>'
@@ -370,12 +386,12 @@ const MARCA_GRANDE = `<div class="marca marca-grande">${PINA.replace(/width="34"
 
 // ===== Navegación =====
 const SECCIONES = [
-  ['inicio','Inicio'], ['planilla','Planilla'], ['prestamos','Préstamos'], ['aguinaldo','Aguinaldo'],
+  ['inicio','Inicio'], ['planilla','Planilla'], ['siembra','Siembra'], ['prestamos','Préstamos'], ['aguinaldo','Aguinaldo'],
   ['vacaciones','Vacaciones'], ['personas','Trabajadores'], ['usuarios','Usuarios'], ['respaldo','Respaldo']
 ];
 const POR_ROL = {
-  admin: {secciones: SECCIONES.map(s=>s[0]), cel: ['inicio','planilla','prestamos','aguinaldo'], inicio: 'inicio'},
-  encargado: {secciones: ['planilla','personas'], cel: ['planilla','personas'], inicio: 'planilla'}
+  admin: {secciones: SECCIONES.map(s=>s[0]), cel: ['inicio','planilla','siembra','prestamos'], inicio: 'inicio'},
+  encargado: {secciones: ['planilla','siembra','personas'], cel: ['planilla','siembra','personas'], inicio: 'planilla'}
 };
 const miRol = () => POR_ROL[rol()] || POR_ROL.encargado;
 let actual = 'inicio', semanaSel = 0, filtro = '';
@@ -414,7 +430,7 @@ hoja.addEventListener('click', e => { if (e.target === hoja) hoja.close(); });
 // ===== Inicio =====
 function vInicio(){
   const s = E.semanas[E.semanas.length-1], ps = personas();
-  const cs = s.filas.map(calcFila), tot = cs.reduce((a,c)=>a+c.neto,0);
+  const cs = s.filas.map(f => calcFila(f, s)), tot = cs.reduce((a,c)=>a+c.neto,0);
   const activos = cs.filter(c=>c.horas>0).length;
   const anio = ps.reduce((a,p)=>a+p.bruto,0), agui = ps.reduce((a,p)=>a+p.brutoAgui/12,0);
   const deuda = Object.values(saldos()).reduce((a,b)=>a+Math.max(0,b),0);
@@ -442,15 +458,15 @@ function vInicio(){
 function vPlanilla(){
   semanaSel = Math.max(0, Math.min(semanaSel, E.semanas.length-1));
   const s = E.semanas[semanaSel], sal = saldos();
-  const filas = s.filas.map((f,i) => ({f, i, c: calcFila(f)}));
-  const tb = filas.reduce((a,x)=>a+x.c.bruto,0), tr = filas.reduce((a,x)=>a+(+x.f.rebajo||0),0), tn = tb - tr;
+  const filas = s.filas.map((f,i) => ({f, i, c: calcFila(f, s)}));
+  const tb = filas.reduce((a,x)=>a+x.c.bruto,0), tr = filas.reduce((a,x)=>a+x.c.descuentos,0), tn = tb - tr;
   const q = filtro.trim().toLowerCase();
   const vis = filas.filter(x => !q || x.f.nombre.toLowerCase().includes(q));
   const con = vis.filter(x => x.c.horas>0 || x.f.tipo==='fijo'), sin = vis.filter(x => !(x.c.horas>0 || x.f.tipo==='fijo'));
   const tarjeta = ({f,i,c}) => `<li><button class="fila" onclick="abrirEditor(${i})" aria-label="Editar horas de ${esc(f.nombre)}">
     <span class="l1"><span class="nom">${esc(f.nombre)}</span><span class="pago num">${fmt(c.neto)}</span></span>
     <span class="dias7 num">${f.horas.map((h,k)=>`<span class="${+h>REGLAS.jornadaDiaria?'extra':(+h?'':'cero')}"><small>${DIAS_C[k]}</small>${+h?horasTxt(+h):'–'}</span>`).join('')}</span>
-    <span class="l2 num"><span>${f.tipo==='fijo' ? 'Pago fijo semanal' : `${horasTxt(c.horas)} h a ${fmt(f.tarifa)}`}${+f.rebajo?`, rebajo ${fmt(f.rebajo)}`:''}</span>
+    <span class="l2 num"><span>${f.tipo==='fijo' ? 'Pago fijo semanal' : `${horasTxt(c.horas)} h a ${fmt(f.tarifa)}`}${+f.hijos?`, siembra ${fmt(c.siembra)}`:''}${c.descuentos?`, descuentos ${fmt(c.descuentos)}`:''}</span>
       ${(sal[f.nombre]||0)>0.5 ? `<span class="debe">Debe ${fmt(sal[f.nombre])}</span>` : ''}</span></button></li>`;
   app(`
   <div class="titulo"><h1>Planilla</h1><button class="btn sec chico" onclick="formSemanaNueva()">+ Semana nueva</button></div>
@@ -460,7 +476,7 @@ function vPlanilla(){
     <button class="icono" onclick="cambiarSemana(1)" ${semanaSel===E.semanas.length-1?'disabled':''} aria-label="Semana siguiente">${svg('der')}</button></div>
   <section class="sobre" aria-label="Total de la semana">
     <p>A pagar esta semana</p><div class="monto num">${fmt(tn)}</div>
-    <div class="det num"><span>${personasTxt(filas.filter(x=>x.c.horas>0||x.f.tipo==='fijo').length)}</span><span>${horasTxt(filas.reduce((a,x)=>a+x.c.horas,0))} horas</span>${tr?`<span>Rebajos ${fmt(tr)}</span>`:''}</div>
+    <div class="det num"><span>${personasTxt(filas.filter(x=>x.c.horas>0||x.f.tipo==='fijo').length)}</span><span>${horasTxt(filas.reduce((a,x)=>a+x.c.horas,0))} horas</span>${tr?`<span>Descuentos ${fmt(tr)}</span>`:''}</div>
   </section>
   <div class="solo-cel">
     <input class="buscar" type="search" placeholder="Buscar trabajador" value="${esc(filtro)}" oninput="filtro=this.value;vPlanilla();const b=document.querySelector('.buscar');b.focus();b.setSelectionRange(b.value.length,b.value.length)" aria-label="Buscar trabajador">
@@ -492,7 +508,7 @@ function setF(i,c,v){ cambiarFila(i, f => f[c] = num(v)); }
 let borrador = null, idxEd = -1;
 function abrirEditor(i){ idxEd = i; borrador = structuredClone(E.semanas[semanaSel].filas[i]); pintarEditor(); hoja.showModal(); }
 function pintarEditor(){
-  const s = E.semanas[semanaSel], c = calcFila(borrador), fijo = borrador.tipo === 'fijo';
+  const s = E.semanas[semanaSel], c = calcFila(borrador, s), fijo = borrador.tipo === 'fijo';
   hoja.innerHTML = `<div class="hoja">
     <div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>${esc(borrador.nombre)}</h2><p>Semana ${s.numero}, del ${fecha(s.inicio)} al ${fecha(s.fin)}</p></div>${btnCerrar()}</div>
     ${DIAS_L.map((d,k) => { const h = +borrador.horas[k]||0; return `<div class="dia ${h>REGLAS.jornadaDiaria?'extra':''}">
@@ -500,6 +516,13 @@ function pintarEditor(){
       <button class="paso" onclick="paso(${k},-0.5)" aria-label="Restar media hora el ${d}">−</button>
       <input class="num" inputmode="decimal" value="${horasTxt(h)}" aria-label="Horas del ${d}" onchange="borrador.horas[${k}]=num(this.value);pintarEditor()">
       <button class="paso" onclick="paso(${k},0.5)" aria-label="Sumar media hora el ${d}">+</button></div>`; }).join('')}
+    <h3 class="sub-hoja">Siembra por destajo</h3>
+    <div class="dos">
+      <label class="campo">Hijos sembrados<small>a ${fmt2(tarifaHijo(s))} cada uno</small><input class="num" inputmode="numeric" value="${+borrador.hijos||''}" placeholder="0" onchange="borrador.hijos=num(this.value);pintarEditor()"></label>
+      <label class="campo">Vales<small>se descuentan</small><input class="num" inputmode="numeric" value="${+borrador.vales||''}" placeholder="0" onchange="borrador.vales=num(this.value);pintarEditor()"></label>
+    </div>
+    ${+borrador.hijos ? `<p class="nota-hoja num">${(+borrador.hijos).toLocaleString('es-CR')} hijos × ${fmt2(tarifaHijo(s))} = <b>${fmt(c.siembra)}</b></p>` : ''}
+    <h3 class="sub-hoja">Pago</h3>
     <div class="dos">
       <label class="campo">${fijo?'Pago semanal':'Pago por hora'}<input class="num" inputmode="numeric" value="${borrador.tarifa}" onchange="borrador.tarifa=num(this.value);pintarEditor()"></label>
       <label class="campo">Rebajo de préstamo<input class="num" inputmode="numeric" value="${+borrador.rebajo||''}" placeholder="0" onchange="borrador.rebajo=num(this.value);pintarEditor()"></label>
@@ -653,9 +676,89 @@ function bajar(nombre, contenido, tipo){ const a = document.createElement('a'); 
 function exportar(){ const {semanas, movimientos, vacTomadas, ajusteAguinaldo} = E; bajar('copia-planilla-gemelas-'+new Date().toISOString().slice(0,10)+'.json', JSON.stringify({semanas, movimientos, vacTomadas, ajusteAguinaldo}), 'application/json'); }
 function importar(f){ if(!f) return; const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if(!d.semanas) throw 0; if(!confirm('¿Reemplazar todos los datos con los de esta copia?')) return; cambiar({t:'todo', estado:unirAlias(d)}); semanaSel = E.semanas.length-1; ir('inicio'); } catch(e){ alert('Ese archivo no es una copia de esta planilla.'); } }; r.readAsText(f); }
 function exportarCSV(){
-  const s = E.semanas[semanaSel], l = [['Trabajador',...DIAS_L,'Horas','Tarifa','Bruto','Rebajo','A pagar','Nota'].join(';')];
-  s.filas.forEach(f=>{ const c = calcFila(f); l.push([f.nombre,...f.horas,c.horas,f.tarifa,c.bruto,+f.rebajo||0,c.neto,(f.nota||'').replace(/;/g,',')].join(';')); });
+  const s = E.semanas[semanaSel], l = [['Trabajador',...DIAS_L,'Horas','Tarifa','Hijos sembrados','Pago siembra','Bruto','Rebajo préstamo','Vales','A pagar','Nota'].join(';')];
+  s.filas.forEach(f=>{ const c = calcFila(f, s); l.push([f.nombre,...f.horas,c.horas,f.tarifa,+f.hijos||0,c.siembra,c.bruto,+f.rebajo||0,+f.vales||0,c.neto,(f.nota||'').replace(/;/g,',')].join(';')); });
   bajar(`planilla-semana-${s.numero}.csv`, '﻿'+l.join('\n'), 'text/csv');
+}
+
+// ===== Siembra por destajo =====
+function selectorSemana(vista){
+  const s = E.semanas[semanaSel];
+  return `<div class="semana">
+    <button class="icono" onclick="semanaSel=Math.max(0,semanaSel-1);${vista}()" ${semanaSel===0?'disabled':''} aria-label="Semana anterior">${svg('izq')}</button>
+    <div class="semana-txt"><b>Semana ${s.numero}</b><span>del viernes ${fecha(s.inicio)} al jueves ${fecha(s.fin)}</span></div>
+    <button class="icono" onclick="semanaSel=Math.min(E.semanas.length-1,semanaSel+1);${vista}()" ${semanaSel===E.semanas.length-1?'disabled':''} aria-label="Semana siguiente">${svg('der')}</button></div>`;
+}
+const totalSiembra = s => s.filas.reduce((a,f) => { const c = calcFila(f, s); a.hijos += +f.hijos||0; a.pago += c.siembra; a.vales += +f.vales||0; return a; }, {hijos:0, pago:0, vales:0});
+function vSiembra(){
+  semanaSel = Math.max(0, Math.min(semanaSel, E.semanas.length-1));
+  const s = E.semanas[semanaSel], t = totalSiembra(s), admin = rol() === 'admin';
+  const filas = s.filas.map((f,i) => ({f, i, c: calcFila(f, s)})).filter(x => +x.f.hijos || +x.f.vales).sort((a,b) => (+b.f.hijos||0) - (+a.f.hijos||0));
+  const hist = E.semanas.slice(Math.max(0, semanaSel-9), semanaSel+1).map(x => ({n: x.numero, ...totalSiembra(x)})).reverse();
+  const max = Math.max(1, ...hist.map(h => h.hijos));
+  const importar = admin && !(E.ajustes && E.ajustes.siembraImportada);
+  app(`<div class="titulo"><h1>Siembra</h1><button class="btn chico" onclick="formSiembra()">+ Anotar siembra</button></div>
+  ${selectorSemana('vSiembra')}
+  <section class="panel cifra-siembra">
+    <p class="grande num">${t.hijos.toLocaleString('es-CR')}</p><p class="rotulo">hijos sembrados esta semana</p>
+    <dl class="datos num">
+      <dt>Pago por siembra</dt><dd>${fmt(t.pago)}</dd>
+      <dt>Vales descontados</dt><dd>${fmt(t.vales)}</dd>
+      <dt>Se paga por hijo</dt><dd>${fmt2(tarifaHijo(s))}${admin?` <button class="enlace" onclick="formTarifa()">Cambiar</button>`:''}</dd>
+    </dl></section>
+  <h2 class="grupo">Sembradores de esta semana</h2>
+  <div class="panel"><ul class="lista">${filas.map(({f,i,c}) => `<li><button class="fila" onclick="formSiembra(${i})" aria-label="Cambiar la siembra de ${esc(f.nombre)}">
+    <span class="l1"><span class="nom">${esc(f.nombre)}</span><span class="pago num">${fmt(c.siembra)}</span></span>
+    <span class="l2 num"><span>${(+f.hijos||0).toLocaleString('es-CR')} hijos</span>${+f.vales?`<span class="debe">Vales ${fmt(f.vales)}</span>`:''}</span></button></li>`).join('')
+    || '<li class="vacio">Nadie ha anotado siembra esta semana. Toque "Anotar siembra".</li>'}</ul></div>
+  <h2 class="grupo">Semanas anteriores</h2>
+  <div class="panel"><ul class="lista">${hist.map(h => `<li class="fila" style="cursor:default">
+    <span class="l1"><span class="nom" style="font-size:var(--t-m)">Semana ${h.n}</span><span class="num" style="font-weight:800">${h.hijos.toLocaleString('es-CR')} hijos</span></span>
+    <span class="barra" aria-hidden="true"><i style="width:${Math.round(h.hijos/max*100)}%"></i></span>
+    <span class="l2 num"><span>Pago ${fmt(h.pago)}</span></span></li>`).join('')}</ul></div>
+  ${importar ? `<section class="panel"><h2>Traer la siembra anterior</h2><p class="nota">El Excel tiene la siembra de 27 semanas (Gallada, Jorge, Oliver y Reynaldo). Al traerla, ese pago también cuenta para el aguinaldo. Se hace una sola vez.</p>
+    <div style="padding:0 16px 16px"><button class="btn sec ancho" onclick="importarSiembra()">Traer la siembra del Excel</button></div></section>` : ''}`);
+}
+function formSiembra(i){
+  const s = E.semanas[semanaSel];
+  const conHijos = new Set(E.semanas.flatMap(x => x.filas.filter(f => +f.hijos).map(f => f.nombre)));
+  const orden = s.filas.map((f,k) => ({f,k})).sort((a,b) => (conHijos.has(b.f.nombre) - conHijos.has(a.f.nombre)) || a.f.nombre.localeCompare(b.f.nombre,'es'));
+  const f = i !== undefined ? s.filas[i] : null;
+  if (!s.filas.length) return alert('Esta semana no tiene trabajadores. Agréguelos en la planilla.');
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>${f ? esc(f.nombre) : 'Anotar siembra'}</h2><p>Semana ${s.numero}, a ${fmt2(tarifaHijo(s))} por hijo</p></div>${btnCerrar()}</div>
+    ${f ? `<input type="hidden" id="sb-i" value="${i}">` : `<label class="campo">Sembrador<select id="sb-i">${orden.map(({f,k}) => `<option value="${k}">${esc(f.nombre)}</option>`).join('')}</select></label>`}
+    <label class="campo">Hijos sembrados<input id="sb-h" class="num grande-input" inputmode="numeric" value="${f && +f.hijos || ''}" placeholder="0" oninput="calcSiembra()"></label>
+    <label class="campo">Vales<small>se descuentan del pago</small><input id="sb-v" class="num" inputmode="numeric" value="${f && +f.vales || ''}" placeholder="0"></label>
+    <div class="total-hoja num"><span>Pago por siembra</span><b id="sb-t">₡0</b></div>
+    <button class="btn ancho" onclick="guardarSiembra()">Guardar siembra</button></div>`;
+  hoja.showModal(); calcSiembra();
+}
+function calcSiembra(){ $('sb-t').textContent = fmt(num($('sb-h').value) * tarifaHijo(E.semanas[semanaSel])); }
+function guardarSiembra(){
+  const s = E.semanas[semanaSel], i = +$('sb-i').value, f = structuredClone(s.filas[i]);
+  f.hijos = Math.round(num($('sb-h').value)); f.vales = num($('sb-v').value);
+  cambiar({t:'fila', semana:s.numero, fila:f}); hoja.close(); vSiembra();
+}
+function formTarifa(){
+  const s = E.semanas[semanaSel];
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>Pago por hijo</h2><p>Semana ${s.numero}. Las semanas nuevas usan el mismo monto.</p></div>${btnCerrar()}</div>
+    <label class="campo">Colones por cada hijo sembrado<input id="tf" class="num" inputmode="decimal" value="${tarifaHijo(s)}"></label>
+    <button class="btn ancho" onclick="const v=num($('tf').value);if(!(v>0))return $('tf').focus();cambiar({t:'tarifaHijo',semana:${s.numero},valor:v});hoja.close();vSiembra()">Guardar</button></div>`;
+  hoja.showModal();
+}
+async function importarSiembra(){
+  if (!confirm('¿Traer la siembra de las semanas anteriores desde el Excel?')) return;
+  let datos;
+  try { datos = (await api('siembra-excel')).registros; } catch(e){ return alert(e.message); }
+  let n = 0;
+  for (const r of datos){
+    const s = E.semanas.find(x => x.numero === r.semana), f = s && s.filas.find(x => x.nombre === r.nombre);
+    if (!f || +f.hijos || +f.vales) continue;          // no pisar lo que ya se anotó en la app
+    const g = structuredClone(f); g.hijos = r.hijos; g.vales = r.vales;
+    cambiar({t:'fila', semana:s.numero, fila:g}); n++;
+  }
+  cambiar({t:'ajuste', clave:'siembraImportada', valor:true});
+  alert(`Listo: se agregó la siembra de ${n} registros.`); vSiembra();
 }
 
 // ===== Usuarios (administrador) =====
@@ -801,7 +904,7 @@ async function arrancar(){
   }
 }
 
-const VISTAS = {inicio:vInicio, planilla:vPlanilla, prestamos:vPrestamos, aguinaldo:vAguinaldo, vacaciones:vVacaciones, personas:vPersonas, usuarios:vUsuarios, respaldo:vRespaldo};
+const VISTAS = {inicio:vInicio, planilla:vPlanilla, siembra:vSiembra, prestamos:vPrestamos, aguinaldo:vAguinaldo, vacaciones:vVacaciones, personas:vPersonas, usuarios:vUsuarios, respaldo:vRespaldo};
 arrancar();
 </script>
 </body>

@@ -9,19 +9,22 @@
     tipo: f.tipo === 'fijo' ? 'fijo' : 'hora',
     tarifa: Math.max(0, num(f.tarifa)),
     nota: String(f.nota || '').slice(0, 200),
-    rebajo: Math.max(0, num(f.rebajo))
+    rebajo: Math.max(0, num(f.rebajo)),
+    hijos: Math.max(0, Math.min(1e6, Math.round(num(f.hijos)))),   // hijos de piña sembrados (destajo)
+    vales: Math.max(0, num(f.vales))                                 // vales que se le descuentan
   });
+  const tarifaValida = v => { const n = num(v); return n > 0 && n < 1000 ? n : 4.5; };
 
   // Qué puede hacer cada rol
   const PERMISOS = {
-    admin: ['fila', 'semanaNueva', 'borrarSemana', 'mov', 'borrarMov', 'mapa', 'todo'],
+    admin: ['fila', 'semanaNueva', 'borrarSemana', 'mov', 'borrarMov', 'mapa', 'todo', 'tarifaHijo', 'ajuste'],
     encargado: ['fila', 'semanaNueva', 'borrarSemana']
   };
   function permitido(op, rol) { return !!(PERMISOS[rol] && PERMISOS[rol].includes(op && op.t)); }
 
   // Aplica un cambio sobre el estado. Devuelve true si cambió algo.
   function aplicarOp(E, op) {
-    E.movimientos ||= []; E.vacTomadas ||= {}; E.ajusteAguinaldo ||= {};
+    E.movimientos ||= []; E.vacTomadas ||= {}; E.ajusteAguinaldo ||= {}; E.ajustes ||= {};
     switch (op.t) {
       case 'fila': {
         const s = E.semanas.find(x => x.numero === op.semana); if (!s) return false;
@@ -35,6 +38,7 @@
         if (E.semanas.some(x => x.numero === n)) return false;           // ya existe
         if (ult && n !== ult.numero + 1) return false;                   // solo la siguiente
         E.semanas.push({ numero: n, inicio: String(op.semana.inicio), fin: String(op.semana.fin), titulo: '',
+          tarifaHijo: tarifaValida(op.semana.tarifaHijo ?? (ult && ult.tarifaHijo)),
           filas: (op.semana.filas || []).map(limpiarFila).filter(f => f.nombre) });
         return true;
       }
@@ -60,10 +64,19 @@
         const v = num(op.valor); if (v) E[op.mapa][op.nombre] = v; else delete E[op.mapa][op.nombre];
         return true;
       }
+      case 'tarifaHijo': {
+        const s = E.semanas.find(x => x.numero === op.semana); if (!s) return false;
+        s.tarifaHijo = tarifaValida(op.valor); return true;
+      }
+      case 'ajuste': {
+        if (!['siembraImportada'].includes(op.clave)) return false;
+        E.ajustes[op.clave] = !!op.valor; return true;
+      }
       case 'todo': {
         const d = op.estado;
         if (!d || !Array.isArray(d.semanas) || !d.semanas.length) return false;
-        E.semanas = d.semanas.map(s => ({ numero: num(s.numero), inicio: String(s.inicio), fin: String(s.fin), titulo: '', filas: (s.filas || []).map(limpiarFila) }));
+        E.semanas = d.semanas.map(s => ({ numero: num(s.numero), inicio: String(s.inicio), fin: String(s.fin), titulo: '', tarifaHijo: tarifaValida(s.tarifaHijo), filas: (s.filas || []).map(limpiarFila) }));
+        E.ajustes = { ...(d.ajustes || {}) };
         E.movimientos = []; (d.movimientos || []).forEach(m => aplicarOp(E, { t: 'mov', mov: m }));
         E.vacTomadas = { ...(d.vacTomadas || {}) }; E.ajusteAguinaldo = { ...(d.ajusteAguinaldo || {}) };
         return true;

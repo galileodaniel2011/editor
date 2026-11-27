@@ -4,6 +4,7 @@ import { createHmac, randomBytes, scryptSync, timingSafeEqual, randomUUID } from
 import "../shared/operaciones.js";
 // Datos iniciales sacados del Excel (no está en el repositorio público).
 import semilla from "../datos/semilla.json";
+import siembraExcel from "../datos/siembra.json";
 
 const { aplicarOp, permitido } = (globalThis as any).Operaciones;
 const almacen = () => getStore({ name: "planilla-gemelas", consistency: "strong" });
@@ -154,6 +155,12 @@ export default async (req: Request) => {
         if (r.modified) return json({ estado: est, version: est.version, rechazados });
       }
       return error("Hay muchos cambios al mismo tiempo. Intente de nuevo.", 409);
+    }
+
+    // Siembra de semanas anteriores sacada del Excel (se trae una sola vez desde la app)
+    if (ruta === "siembra-excel" && req.method === "GET") {
+      if (yo.rol !== "admin") return error("Solo el administrador puede traer la siembra.", 403);
+      return json({ registros: siembraExcel });
     }
 
     // Usuarios (solo administrador)
