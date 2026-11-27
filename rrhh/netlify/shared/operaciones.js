@@ -43,6 +43,12 @@
     diasACosecha: Math.max(60, Math.min(300, Math.round(num(x.diasACosecha)) || 150)),
     frutasPorCaja: Math.max(1, Math.min(30, Math.round(num(x.frutasPorCaja)) || 8)),
     cerrado: !!x.cerrado, fechaCierre: fechaValida(x.fechaCierre), nota: texto(x.nota, 200) });
+  const CATEGORIAS_GASTO = ['transporte', 'empaque', 'maquinaria', 'alquiler', 'certificacion', 'mantenimiento', 'otro'];
+  const limpiarGasto = x => ({ id: texto(x.id, 40), fecha: fechaValida(x.fecha), lote: texto(x.lote, 40),
+    categoria: CATEGORIAS_GASTO.includes(x.categoria) ? x.categoria : 'otro', monto: Math.max(0, Math.min(1e10, num(x.monto))), nota: texto(x.nota, 200) });
+  // Horas de la semana repartidas por lote: { idLote: horas }
+  const limpiarReparto = r => Object.fromEntries(Object.entries(r || {}).slice(0, 60)
+    .map(([k, v]) => [texto(k, 40), Math.max(0, Math.min(10000, num(v)))]).filter(([k, v]) => k && v > 0));
   // Agrega o reemplaza un registro por id
   const guardarEn = (lista, reg) => { if (!reg.id) return false; const i = lista.findIndex(x => x.id === reg.id); if (i >= 0) lista[i] = reg; else lista.push(reg); return true; };
   const tarifaValida = v => { const n = num(v); return n > 0 && n < 1000 ? n : 4.5; };
@@ -51,14 +57,14 @@
   const PERMISOS = {
     admin: ['fila', 'semanaNueva', 'borrarSemana', 'mov', 'borrarMov', 'mapa', 'todo', 'tarifaHijo', 'ajuste', 'telefono',
             'lote', 'cosecha', 'borrarCosecha', 'venta', 'borrarVenta',
-            'insumo', 'compra', 'borrarCompra', 'bitacora', 'borrarBitacora', 'ciclo', 'borrarCiclo'],
-    encargado: ['fila', 'semanaNueva', 'borrarSemana', 'cosecha', 'borrarCosecha', 'bitacora', 'borrarBitacora', 'ciclo']
+            'insumo', 'compra', 'borrarCompra', 'bitacora', 'borrarBitacora', 'ciclo', 'borrarCiclo', 'reparto', 'gasto', 'borrarGasto'],
+    encargado: ['fila', 'semanaNueva', 'borrarSemana', 'cosecha', 'borrarCosecha', 'bitacora', 'borrarBitacora', 'ciclo', 'reparto']
   };
   function permitido(op, rol) { return !!(PERMISOS[rol] && PERMISOS[rol].includes(op && op.t)); }
 
   // Aplica un cambio sobre el estado. Devuelve true si cambió algo.
   function aplicarOp(E, op) {
-    E.movimientos ||= []; E.vacTomadas ||= {}; E.ajusteAguinaldo ||= {}; E.ajustes ||= {}; E.telefonos ||= {}; E.lotes ||= []; E.cosechas ||= []; E.ventas ||= []; E.insumos ||= []; E.compras ||= []; E.bitacora ||= []; E.ciclos ||= [];
+    E.movimientos ||= []; E.vacTomadas ||= {}; E.ajusteAguinaldo ||= {}; E.ajustes ||= {}; E.telefonos ||= {}; E.lotes ||= []; E.cosechas ||= []; E.ventas ||= []; E.insumos ||= []; E.compras ||= []; E.bitacora ||= []; E.ciclos ||= []; E.gastos ||= [];
     switch (op.t) {
       case 'fila': {
         const s = E.semanas.find(x => x.numero === op.semana); if (!s) return false;
@@ -140,6 +146,15 @@
         return guardarEn(E.ciclos, x);
       }
       case 'borrarCiclo': { const n = E.ciclos.length; E.ciclos = E.ciclos.filter(x => x.id !== op.id); return n !== E.ciclos.length; }
+      case 'reparto': {
+        const s = E.semanas.find(x => x.numero === op.semana); if (!s) return false;
+        s.reparto = limpiarReparto(op.horas); return true;
+      }
+      case 'gasto': {
+        const x = limpiarGasto(op.gasto || {}); if (!x.fecha || !(x.monto > 0)) return false;
+        return guardarEn(E.gastos, x);
+      }
+      case 'borrarGasto': { const n = E.gastos.length; E.gastos = E.gastos.filter(x => x.id !== op.id); return n !== E.gastos.length; }
       case 'telefono': {
         const nombre = String(op.nombre || '').slice(0, 60), tel = String(op.valor || '').replace(/[^\d+]/g, '').slice(0, 16);
         if (!nombre) return false;
@@ -153,7 +168,7 @@
       case 'todo': {
         const d = op.estado;
         if (!d || !Array.isArray(d.semanas) || !d.semanas.length) return false;
-        E.semanas = d.semanas.map(s => ({ numero: num(s.numero), inicio: String(s.inicio), fin: String(s.fin), titulo: '', tarifaHijo: tarifaValida(s.tarifaHijo), filas: (s.filas || []).map(limpiarFila) }));
+        E.semanas = d.semanas.map(s => ({ numero: num(s.numero), inicio: String(s.inicio), fin: String(s.fin), titulo: '', tarifaHijo: tarifaValida(s.tarifaHijo), reparto: limpiarReparto(s.reparto), filas: (s.filas || []).map(limpiarFila) }));
         E.ajustes = { ...(d.ajustes || {}) }; E.telefonos = { ...(d.telefonos || {}) };
         E.lotes = (d.lotes || []).map(limpiarLote).filter(l => l.id && l.nombre);
         E.cosechas = (d.cosechas || []).map(limpiarCosecha).filter(c => c.id && c.fecha);
@@ -162,6 +177,7 @@
         E.compras = (d.compras || []).map(limpiarCompra).filter(x => x.id && x.fecha);
         E.bitacora = (d.bitacora || []).map(limpiarBitacora).filter(x => x.id && x.fecha);
         E.ciclos = (d.ciclos || []).map(limpiarCiclo).filter(x => x.id && x.inicio);
+        E.gastos = (d.gastos || []).map(limpiarGasto).filter(x => x.id && x.fecha);
         E.movimientos = []; (d.movimientos || []).forEach(m => aplicarOp(E, { t: 'mov', mov: m }));
         E.vacTomadas = { ...(d.vacTomadas || {}) }; E.ajusteAguinaldo = { ...(d.ajusteAguinaldo || {}) };
         return true;

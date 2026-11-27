@@ -181,7 +181,8 @@ dl.caja{margin:0}
 .marcas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:44vh;overflow-y:auto;overflow-x:hidden}
 .marca-p{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 12px;border:1px solid var(--linea);border-radius:12px;background:var(--fondo);font-weight:600;cursor:pointer}
 .marca-p input{width:22px;height:22px;accent-color:var(--corona);flex:none}
-.marca-p span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.marcas .marca-p span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.marca-p{padding-top:8px;padding-bottom:8px}
 .marca-p:has(input:checked){border-color:var(--corona);background:var(--corona-suave)}
 
 .datos{display:grid;grid-template-columns:1fr auto;margin:0}
@@ -270,7 +271,7 @@ const REGLAS = {
 const minHora = REGLAS.salarioMinimoDia / REGLAS.jornadaDiaria;
 const DIAS = ['Vie','Sáb','Dom','Lun','Mar','Mié','Jue'];
 const CLAVE = 'rrhh-gemelas-v1';
-const fmt = n => '₡' + Math.round(n||0).toLocaleString('es-CR');
+const fmt = n => { const r = Math.round(n||0); return (r < 0 ? '−' : '') + '₡' + Math.abs(r).toLocaleString('es-CR'); };
 const esc = s => String(s??'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 // ===== Sesión y datos (los datos viven en el servidor; aquí se guarda una copia para usar sin señal) =====
@@ -334,7 +335,7 @@ async function refrescar(){
   catch(e){ if (e.status === 401) salir(e.message); else if (e.status === 0){ conexion = 'sin-senal'; pintarConexion(); } }
 }
 function reemplazarEstado(nuevo, version){
-  const CLAVES = ['semanas','movimientos','vacTomadas','ajusteAguinaldo','ajustes','telefonos','lotes','cosechas','ventas','insumos','compras','bitacora','ciclos'];
+  const CLAVES = ['semanas','movimientos','vacTomadas','ajusteAguinaldo','ajustes','telefonos','lotes','cosechas','ventas','insumos','compras','bitacora','ciclos','gastos'];
   const igual = !!E && CLAVES.every(k => JSON.stringify(nuevo[k]) === JSON.stringify(E[k]));
   E = nuevo; VERSION = version; guardarLocal();
   if (!igual && typeof VISTAS !== 'undefined' && !hoja.open && document.body.classList.contains('con-sesion')) VISTAS[actual]();
@@ -532,6 +533,7 @@ function vPlanilla(){
   </table></div>
   <div class="acciones">
     <button class="btn sec" onclick="agregarPersona()">Agregar trabajador</button>
+    ${lotes().length ? `<button class="btn sec" onclick="formReparto()">Horas por lote${Object.keys(s.reparto||{}).length ? ' ✓' : ''}</button>` : ''}
     ${rol()==='admin' ? `<button class="btn" onclick="abrirComprobantes()">Enviar comprobantes</button>` : ''}
     <button class="btn sec" onclick="exportarCSV()">Descargar para Excel</button>
     <button class="btn sec" onclick="print()">Imprimir</button>
@@ -1122,9 +1124,10 @@ function guardarLote(id){
 const CICLO = {aInduccionPlanta: 270, aInduccionSoca: 210, aprovechamiento: 0.9, ventanaAntes: 7, ventanaDespues: 14};
 let pestCampo = 'calendario';
 function pestanasCampo(){
-  return `<div class="pestanas" role="tablist">${[['calendario','Calendario'],['lotes','Lotes']].map(([k,t]) => `<button role="tab" aria-selected="${k===pestCampo}" onclick="pestCampo='${k}';vCampo()">${t}</button>`).join('')}</div>`;
+  const ps = rol() === 'admin' ? [['calendario','Calendario'],['lotes','Lotes'],['costos','Costos']] : [['calendario','Calendario'],['lotes','Lotes']];
+  return `<div class="pestanas" role="tablist">${ps.map(([k,t]) => `<button role="tab" aria-selected="${k===pestCampo}" onclick="pestCampo='${k}';vCampo()">${t}</button>`).join('')}</div>`;
 }
-function vCampo(){ (pestCampo === 'lotes' ? vLotes : vCalendario)(); }
+function vCampo(){ if (pestCampo === 'costos' && rol() !== 'admin') pestCampo = 'calendario'; ({lotes: vLotes, costos: vCostos})[pestCampo] ? ({lotes: vLotes, costos: vCostos})[pestCampo]() : vCalendario(); }
 const ciclosDe = id => (E.ciclos||[]).filter(c => c.lote === id).sort((a,b) => a.inicio.localeCompare(b.inicio));
 const cicloActual = id => { const cs = ciclosDe(id).filter(c => !c.cerrado); return cs[cs.length-1] || null; };
 const fechaCorta = iso => `${fecha(iso)}${iso.slice(0,4) !== hoyISO().slice(0,4) ? ' ' + iso.slice(0,4) : ''}`;
@@ -1247,6 +1250,127 @@ function terminarCiclo(idCiclo){
   if (!confirm('¿Terminar este ciclo? Después puede empezar la soca (segunda cosecha) o una siembra nueva.')) return;
   cambiar({t:'ciclo', ciclo:{...c, cerrado: true, fechaCierre: hoyISO()}});
   formCiclo(c.lote); VISTAS[actual]();
+}
+
+// ===== Costos y ganancia por lote =====
+const CAT_GASTO = {transporte: 'Transporte', empaque: 'Cajas y empaque', maquinaria: 'Maquinaria y combustible', alquiler: 'Alquiler', certificacion: 'Certificación', mantenimiento: 'Mantenimiento', otro: 'Otro'};
+let periodoCostos = {desde: '', hasta: '', repartir: true};
+// Costo promedio de una hora de trabajo en la semana (todo lo pagado, incluida la siembra, entre las horas)
+function costoHora(s){ const cs = s.filas.map(f => calcFila(f, s)), h = cs.reduce((a,c) => a + c.horas, 0); return h ? cs.reduce((a,c) => a + c.bruto, 0) / h : 0; }
+function precioInsumo(id){
+  const cs = (E.compras||[]).filter(c => c.insumo === id && c.costo > 0 && c.cantidad > 0);
+  const q = cs.reduce((a,c) => a + c.cantidad, 0); return q ? cs.reduce((a,c) => a + c.costo, 0) / q : null;
+}
+function calcularCostos({desde, hasta, repartir}){
+  const dentro = f => f >= desde && f <= hasta, ls = lotes();
+  const r = Object.fromEntries(ls.map(l => [l.id, {l, mo: 0, horas: 0, insumos: 0, otros: 0, general: 0, ingresos: 0, cajas: 0}]));
+  const gen = {mo: 0, otros: 0, ingresos: 0}, avisos = {semanasSinReparto: [], aplicacionesSinPrecio: 0};
+  E.semanas.filter(s => dentro(s.fin)).forEach(s => {
+    const ch = costoHora(s), total = s.filas.reduce((a,f) => a + calcFila(f, s).bruto, 0);
+    let asignado = 0;
+    Object.entries(s.reparto || {}).forEach(([id, h]) => { if (r[id]) { r[id].mo += h * ch; r[id].horas += h; asignado += h * ch; } });
+    gen.mo += Math.max(0, total - asignado);
+    if (total > 0 && !Object.keys(s.reparto || {}).length) avisos.semanasSinReparto.push(s.numero);
+  });
+  (E.bitacora||[]).filter(b => b.tipo === 'aplicacion' && dentro(b.fecha) && r[b.lote]).forEach(b => {
+    const p = precioInsumo(b.insumo); if (p === null) avisos.aplicacionesSinPrecio++; else r[b.lote].insumos += b.cantidad * p; });
+  (E.gastos||[]).filter(g => dentro(g.fecha)).forEach(g => { if (r[g.lote]) r[g.lote].otros += g.monto; else gen.otros += g.monto; });
+  (E.ventas||[]).filter(v => dentro(v.fecha)).forEach(v => { if (r[v.lote]) r[v.lote].ingresos += totalVenta(v); else gen.ingresos += totalVenta(v); });
+  (E.cosechas||[]).filter(c => dentro(c.fecha) && c.unidad === 'cajas' && c.calidad !== 'rechazo' && r[c.lote]).forEach(c => r[c.lote].cajas += c.cantidad);
+  const conHa = ls.filter(l => l.hectareas > 0), ha = conHa.reduce((a,l) => a + l.hectareas, 0), generalTotal = gen.mo + gen.otros;
+  if (repartir && ha) conHa.forEach(l => r[l.id].general = generalTotal * l.hectareas / ha);
+  const filas = Object.values(r).map(x => { const costo = x.mo + x.insumos + x.otros + x.general; return {...x, costo, ganancia: x.ingresos - costo}; });
+  return {filas, gen, generalTotal, repartido: repartir && !!ha, avisos};
+}
+function vCostos(){
+  if (!periodoCostos.desde){ periodoCostos.hasta = hoyISO(); periodoCostos.desde = periodoCostos.hasta.slice(0,4) + '-01-01'; }
+  const k = calcularCostos(periodoCostos), f = k.filas.slice().sort((a,b) => b.ganancia - a.ganancia);
+  const tot = f.reduce((a,x) => ({ing: a.ing + x.ingresos, mo: a.mo + x.mo, ins: a.ins + x.insumos, otr: a.otr + x.otros}), {ing: k.gen.ingresos, mo: k.gen.mo, ins: 0, otr: k.gen.otros});
+  const costoTot = tot.mo + tot.ins + tot.otr, ganTot = tot.ing - costoTot;
+  const av = k.avisos;
+  app(`<div class="titulo"><h1>Lotes</h1><button class="btn chico" onclick="formGasto()">+ Anotar gasto</button></div>
+  ${pestanasCampo()}
+  <section class="panel"><div style="padding:16px;display:flex;flex-direction:column;gap:12px">
+    <div class="dos"><label class="campo">Desde<input type="date" value="${periodoCostos.desde}" onchange="periodoCostos.desde=this.value;vCostos()"></label>
+    <label class="campo">Hasta<input type="date" value="${periodoCostos.hasta}" onchange="periodoCostos.hasta=this.value;vCostos()"></label></div>
+    <label class="marca-p"><input type="checkbox" ${periodoCostos.repartir?'checked':''} onchange="periodoCostos.repartir=this.checked;vCostos()"><span>Repartir los gastos generales por hectárea</span></label></div></section>
+  <section class="panel cifra-siembra">
+    <p class="grande num" style="color:${ganTot < 0 ? 'var(--suelo)' : 'var(--corona)'}">${fmt(Math.abs(ganTot))}</p><p class="rotulo">${ganTot < 0 ? 'de pérdida' : 'de ganancia'} en la finca en este período</p>
+    <dl class="datos num"><dt>Vendido</dt><dd>${fmt(tot.ing)}</dd><dt>Mano de obra</dt><dd>${fmt(tot.mo)}</dd><dt>Insumos</dt><dd>${fmt(tot.ins)}</dd><dt>Otros gastos</dt><dd>${fmt(tot.otr)}</dd></dl></section>
+  ${av.semanasSinReparto.length || av.aplicacionesSinPrecio ? `<section class="panel">
+    ${av.semanasSinReparto.length ? `<div class="aviso"><i></i><div><b>${plural(av.semanasSinReparto.length, 'semana sin repartir', 'semanas sin repartir')} las horas por lote</b><p>Su mano de obra queda como gasto general. Repártala en Planilla → "Horas por lote" (semanas ${av.semanasSinReparto.slice(-6).join(', ')}${av.semanasSinReparto.length > 6 ? '…' : ''}).</p></div></div>` : ''}
+    ${av.aplicacionesSinPrecio ? `<div class="aviso"><i></i><div><b>${plural(av.aplicacionesSinPrecio, 'aplicación', 'aplicaciones')} sin precio</b><p>Anote el costo en las compras de esos insumos (Orgánico → Insumos) para sumarlas.</p></div></div>` : ''}</section>` : ''}
+  <h2 class="grupo">Por lote</h2>
+  <div class="panel"><ul class="lista">${f.map(x => `<li><button class="fila" onclick="detalleCosto('${x.l.id}')">
+    <span class="l1"><span class="nom">${esc(nomLote(x.l.id))}</span><span class="pago num" style="color:${x.ganancia < 0 ? 'var(--suelo)' : 'var(--corona)'}">${fmt(x.ganancia)}</span></span>
+    <span class="l2 num"><span>Vendido ${fmt(x.ingresos)}, costó ${fmt(x.costo)}</span></span>
+    <span class="l2 num"><span>${x.cajas ? `${fmt(x.costo / x.cajas)} por caja` : 'Sin cajas cosechadas'}</span><span>${x.l.hectareas ? `${fmt(x.ganancia / x.l.hectareas)} por ha` : ''}</span></span></button></li>`).join('') || '<li class="vacio">Todavía no hay lotes.</li>'}</ul></div>
+  <h2 class="grupo">Gastos generales (sin lote): ${fmt(k.generalTotal)}</h2>
+  <p class="nota-hoja" style="margin:0 4px 8px">${k.repartido ? 'Están repartidos entre los lotes según sus hectáreas.' : 'No se están repartiendo entre los lotes.'} Incluye la mano de obra sin repartir (${fmt(k.gen.mo)}) y otros gastos generales (${fmt(k.gen.otros)}).${k.gen.ingresos ? ` Ventas sin lote: ${fmt(k.gen.ingresos)}.` : ''}</p>
+  <div class="panel"><ul class="lista">${(E.gastos||[]).filter(g => g.fecha >= periodoCostos.desde && g.fecha <= periodoCostos.hasta).sort((a,b) => b.fecha.localeCompare(a.fecha)).slice(0, 30).map(g => `<li><button class="fila" onclick="formGasto('${g.id}')">
+    <span class="l1"><span class="nom" style="font-size:var(--t-m)">${CAT_GASTO[g.categoria]}</span><span class="pago num" style="font-size:var(--t-m)">${fmt(g.monto)}</span></span>
+    <span class="l2"><span>${fecha(g.fecha)}, ${g.lote ? esc(nomLote(g.lote)) : 'general'}${g.nota ? '. ' + esc(g.nota) : ''}</span></span></button></li>`).join('') || '<li class="vacio">No hay gastos anotados en este período.</li>'}</ul></div>`);
+}
+function detalleCosto(id){
+  const x = calcularCostos(periodoCostos).filas.find(z => z.l.id === id);
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>${esc(nomLote(id))}</h2><p>Del ${fechaLarga(periodoCostos.desde)} al ${fechaLarga(periodoCostos.hasta)}</p></div>${btnCerrar()}</div>
+    <dl class="datos num caja">
+      <dt>Vendido</dt><dd>${fmt(x.ingresos)}</dd>
+      <dt>Mano de obra (${horasTxt(x.horas)} h)</dt><dd>${fmt(x.mo)}</dd>
+      <dt>Insumos aplicados</dt><dd>${fmt(x.insumos)}</dd>
+      <dt>Otros gastos del lote</dt><dd>${fmt(x.otros)}</dd>
+      ${x.general ? `<dt>Parte de los gastos generales</dt><dd>${fmt(x.general)}</dd>` : ''}
+      <dt><b>${x.ganancia < 0 ? 'Pérdida' : 'Ganancia'}</b></dt><dd style="color:${x.ganancia < 0 ? 'var(--suelo)' : 'var(--corona)'}">${fmt(x.ganancia)}</dd>
+    </dl>
+    <dl class="datos num caja">
+      <dt>Cajas cosechadas</dt><dd>${x.cajas.toLocaleString('es-CR')}</dd>
+      <dt>Costo por caja</dt><dd>${x.cajas ? fmt(x.costo / x.cajas) : '—'}</dd>
+      <dt>Precio promedio de venta por caja</dt><dd>${(() => { const v = (E.ventas||[]).filter(v => v.lote === id && v.unidad === 'cajas' && v.fecha >= periodoCostos.desde && v.fecha <= periodoCostos.hasta); const q = v.reduce((a,z) => a + z.cantidad, 0); return q ? fmt(v.reduce((a,z) => a + totalVenta(z), 0) / q) : '—'; })()}</dd>
+      ${x.l.hectareas ? `<dt>Ganancia por hectárea</dt><dd>${fmt(x.ganancia / x.l.hectareas)}</dd>` : ''}
+    </dl>
+    <button class="btn sec ancho" onclick="formGasto('', '${id}')">Anotar un gasto de este lote</button></div>`;
+  hoja.showModal();
+}
+function formGasto(id, loteFijo){
+  const g = (E.gastos||[]).find(x => x.id === id) || {fecha: hoyISO(), lote: loteFijo || '', categoria: 'transporte'};
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><h2 id="hoja-titulo" tabindex="-1" autofocus>${id ? 'Cambiar gasto' : 'Anotar gasto'}</h2>${btnCerrar()}</div>
+    <div class="dos"><label class="campo">Fecha<input id="ga-f" type="date" value="${g.fecha}"></label>
+    <label class="campo">Monto<input id="ga-m" class="num" inputmode="numeric" value="${g.monto||''}" placeholder="₡"></label></div>
+    <label class="campo">Qué fue<select id="ga-c">${Object.entries(CAT_GASTO).map(([k,t]) => `<option value="${k}" ${k===g.categoria?'selected':''}>${t}</option>`).join('')}</select></label>
+    <label class="campo">Lote<small>déjelo en "General" si es de toda la finca</small><select id="ga-l"><option value="">General (toda la finca)</option>${lotes().map(l => `<option value="${l.id}" ${l.id===g.lote?'selected':''}>${esc(nomLote(l.id))}</option>`).join('')}</select></label>
+    <label class="campo">Nota<input id="ga-n" value="${esc(g.nota||'')}" maxlength="200" placeholder="Opcional"></label>
+    <p class="error-txt" id="ga-err"></p>
+    <button class="btn ancho" onclick="guardarGasto('${id||''}')">Guardar gasto</button>
+    ${id ? `<button class="btn peligro ancho" onclick="if(confirm('¿Borrar este gasto?')){cambiar({t:'borrarGasto',id:'${id}'});hoja.close();VISTAS[actual]()}">Borrar</button>` : ''}</div>`;
+  hoja.showModal();
+}
+function guardarGasto(id){
+  const monto = num($('ga-m').value); if (!(monto > 0)) return $('ga-err').textContent = 'Escriba el monto.';
+  if (!$('ga-f').value) return $('ga-err').textContent = 'Elija la fecha.';
+  cambiar({t:'gasto', gasto:{id: id || nuevoId(), fecha: $('ga-f').value, monto, categoria: $('ga-c').value, lote: $('ga-l').value, nota: $('ga-n').value}});
+  hoja.close(); VISTAS[actual]();
+}
+// Repartir las horas de una semana entre los lotes (en la planilla)
+function formReparto(){
+  const s = E.semanas[semanaSel], total = s.filas.reduce((a,f) => a + calcFila(f, s).horas, 0), r = s.reparto || {};
+  const ls = lotes().filter(l => l.activo || r[l.id]);
+  if (!ls.length) return alert('Primero hay que crear los lotes (sección Lotes).');
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>Horas por lote</h2><p>Semana ${s.numero}: ${horasTxt(total)} horas trabajadas</p></div>${btnCerrar()}</div>
+    <p class="nota-hoja">¿En qué lote se trabajaron las horas de esta semana? Sirve para saber cuánto cuesta cada lote. Lo que no se asigne queda como gasto general.</p>
+    ${ls.map(l => `<div class="dia" style="grid-template-columns:1fr 120px"><span>${esc(nomLote(l.id))}</span><input class="num reparto" data-l="${l.id}" inputmode="decimal" value="${r[l.id]||''}" placeholder="0" oninput="sumaReparto(${total})"></div>`).join('')}
+    <div class="total-hoja num"><span id="rp-txt">Sin asignar</span><b id="rp-r"></b></div>
+    <button class="btn sec ancho" onclick="const ins=hoja.querySelectorAll('.reparto');ins.forEach(i=>i.value=Math.round(${total}/ins.length*10)/10);sumaReparto(${total})">Repartir parejo entre los lotes</button>
+    <button class="btn ancho" onclick="guardarReparto()">Guardar</button></div>`;
+  hoja.showModal(); sumaReparto(total);
+}
+function sumaReparto(total){
+  const asig = [...hoja.querySelectorAll('.reparto')].reduce((a,i) => a + num(i.value), 0), resta = total - asig;
+  $('rp-txt').textContent = resta < -0.05 ? 'Se pasó por' : 'Sin asignar'; $('rp-r').textContent = horasTxt(Math.abs(resta)) + ' h';
+}
+function guardarReparto(){
+  const s = E.semanas[semanaSel], horas = {};
+  hoja.querySelectorAll('.reparto').forEach(i => { const v = num(i.value); if (v > 0) horas[i.dataset.l] = v; });
+  cambiar({t:'reparto', semana: s.numero, horas}); hoja.close(); vPlanilla();
 }
 
 // ===== Orgánico: bitácora, insumos e informe para el auditor =====
