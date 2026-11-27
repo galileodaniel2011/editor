@@ -101,6 +101,9 @@ body.sin-sesion main{padding:0 16px;max-width:none}
 .instalar svg{flex:none}
 .instalar p{flex:1;font-size:var(--t-s);color:var(--tinta2)}
 /* ===== Piezas ===== */
+.vista-comp{width:100%;border-radius:12px;border:1px solid var(--linea);background:#fff;min-height:200px}
+.hecho{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--corona);color:var(--btn-tinta);font-size:15px;vertical-align:middle}
+.comprobantes{max-height:62vh;overflow-y:auto;border:1px solid var(--linea);border-radius:12px}
 .sub-hoja{font-size:var(--t-m);font-weight:800;color:var(--tinta2);margin-top:4px}
 .cifra-siembra{padding-top:16px}
 .cifra-siembra .grande{font-size:var(--t-xxl);font-weight:800;line-height:1;padding:0 16px;color:var(--corona)}
@@ -311,7 +314,8 @@ async function refrescar(){
 }
 function reemplazarEstado(nuevo, version){
   const igual = JSON.stringify(nuevo.semanas) === JSON.stringify(E && E.semanas) && JSON.stringify(nuevo.movimientos) === JSON.stringify(E && E.movimientos)
-    && JSON.stringify(nuevo.vacTomadas) === JSON.stringify(E && E.vacTomadas) && JSON.stringify(nuevo.ajusteAguinaldo) === JSON.stringify(E && E.ajusteAguinaldo);
+    && JSON.stringify(nuevo.vacTomadas) === JSON.stringify(E && E.vacTomadas) && JSON.stringify(nuevo.ajusteAguinaldo) === JSON.stringify(E && E.ajusteAguinaldo)
+    && JSON.stringify(nuevo.telefonos) === JSON.stringify(E && E.telefonos) && JSON.stringify(nuevo.ajustes) === JSON.stringify(E && E.ajustes);
   E = nuevo; VERSION = version; guardarLocal();
   if (!igual && typeof VISTAS !== 'undefined' && !hoja.open && document.body.classList.contains('con-sesion')) VISTAS[actual]();
 }
@@ -343,6 +347,14 @@ function personas(){
     p.tarifa = f.tarifa; p.tipo = f.tipo;
   }));
   return Object.values(m).sort((a,b)=>b.bruto-a.bruto);
+}
+// Saldo del préstamo de una persona al cerrar una semana (para el comprobante)
+function saldoHasta(nombre, idx){
+  const fin = E.semanas[idx].fin;
+  let t = 0;
+  E.movimientos.forEach(m => { if (m.nombre === nombre && m.fecha <= fin) t += m.tipo === 'abono' ? -m.monto : +m.monto; });
+  E.semanas.slice(0, idx+1).forEach(se => se.filas.forEach(f => { if (f.nombre === nombre && +f.rebajo) t -= f.rebajo; }));
+  return t;
 }
 function saldos(){
   const s = {};
@@ -495,6 +507,7 @@ function vPlanilla(){
   </table></div>
   <div class="acciones">
     <button class="btn sec" onclick="agregarPersona()">Agregar trabajador</button>
+    ${rol()==='admin' ? `<button class="btn" onclick="abrirComprobantes()">Enviar comprobantes</button>` : ''}
     <button class="btn sec" onclick="exportarCSV()">Descargar para Excel</button>
     <button class="btn sec" onclick="print()">Imprimir</button>
     ${semanaSel===E.semanas.length-1 && E.semanas.length>1 && semanaVacia(s) ? `<button class="btn peligro" onclick="borrarSemana()">Borrar la semana ${s.numero}</button>` : ''}
@@ -530,6 +543,7 @@ function pintarEditor(){
     <label class="campo">Nota<input value="${esc(borrador.nota)}" placeholder="Ej. trabajó en el lote 2" onchange="borrador.nota=this.value"></label>
     <div class="total-hoja num"><span>${horasTxt(c.horas)} horas, a pagar</span><b>${fmt(c.neto)}</b></div>
     <button class="btn ancho" onclick="guardarEditor()">Guardar horas de ${esc(borrador.nombre)}</button>
+    ${rol()==='admin' ? `<button class="btn sec ancho" onclick="guardarEditor();compIdx=semanaSel;verComprobante('${encodeURIComponent(borrador.nombre)}')">Guardar y ver comprobante</button>` : ''}
   </div>`;
 }
 function paso(k,d){ borrador.horas[k] = Math.max(0, (+borrador.horas[k]||0) + d); pintarEditor(); }
@@ -652,10 +666,12 @@ function formVac(cod){
 function vPersonas(){
   const ps = personas(), lim = E.semanas[E.semanas.length-1].inicio;
   const act = ps.filter(p=>p.ultima>=lim), ant = ps.filter(p=>!(p.ultima>=lim));
-  const fila = p => `<li class="fila" style="cursor:default"><span class="l1"><span class="nom">${esc(p.nombre)}</span><span class="pago num" style="font-size:var(--t-m)">${fmt(p.bruto)}</span></span>
-    <span class="l2 num"><span>${p.semanas} semanas, ${horasTxt(p.horas)} h${p.extra?` (${horasTxt(p.extra)} extra)`:''}</span><span>${p.tipo==='fijo'?fmt(p.tarifa)+' por semana':fmt(p.tarifa)+' la hora'}</span></span></li>`;
+  const admin = rol() === 'admin', tels = E.telefonos || {};
+  const fila = p => { const dentro = `<span class="l1"><span class="nom">${esc(p.nombre)}</span><span class="pago num" style="font-size:var(--t-m)">${admin ? fmt(p.bruto) : ''}</span></span>
+    <span class="l2 num"><span>${p.semanas} semanas, ${horasTxt(p.horas)} h${p.extra?` (${horasTxt(p.extra)} extra)`:''}</span><span>${admin ? (tels[p.nombre] ? 'WhatsApp '+fmtTel(tels[p.nombre]) : 'Sin WhatsApp') : ''}</span></span>`;
+    return admin ? `<li><button class="fila" onclick="formTelefono('${encodeURIComponent(p.nombre)}')" aria-label="Número de WhatsApp de ${esc(p.nombre)}">${dentro}</button></li>` : `<li class="fila" style="cursor:default">${dentro}</li>`; };
   app(`<div class="titulo"><h1>Trabajadores</h1></div>
-  <p style="color:var(--tinta2);font-size:var(--t-s);margin-top:4px">"Daniel G" y "Daniel" son personas distintas. Conviene anotar la cédula de cada uno.</p>
+  <p style="color:var(--tinta2);font-size:var(--t-s);margin-top:4px">"Daniel G" y "Daniel" son personas distintas.${admin ? ' Toque un nombre para guardar su WhatsApp y mandarle sus comprobantes.' : ''}</p>
   <h2 class="grupo">Trabajando ahora (${act.length})</h2><div class="panel"><ul class="lista">${act.map(fila).join('')}</ul></div>
   <h2 class="grupo">Trabajaron antes este año (${ant.length})</h2><div class="panel"><ul class="lista">${ant.map(fila).join('')}</ul></div>`);
 }
@@ -673,7 +689,7 @@ function vRespaldo(){
     <div style="padding:0 16px 16px"><button class="btn peligro ancho" onclick="if(confirm('¿Reemplazar todos los datos del servidor con los de este teléfono?')){cambiar({t:'todo',estado:unirAlias(leerJSON(VIEJO))});semanaSel=E.semanas.length-1;ir('inicio')}">Subir los datos de este teléfono</button></div></section>` : ''}`);
 }
 function bajar(nombre, contenido, tipo){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([contenido],{type:tipo})); a.download = nombre; a.click(); }
-function exportar(){ const {semanas, movimientos, vacTomadas, ajusteAguinaldo} = E; bajar('copia-planilla-gemelas-'+new Date().toISOString().slice(0,10)+'.json', JSON.stringify({semanas, movimientos, vacTomadas, ajusteAguinaldo}), 'application/json'); }
+function exportar(){ const {semanas, movimientos, vacTomadas, ajusteAguinaldo, ajustes, telefonos} = E; bajar('copia-planilla-gemelas-'+new Date().toISOString().slice(0,10)+'.json', JSON.stringify({semanas, movimientos, vacTomadas, ajusteAguinaldo, ajustes, telefonos}), 'application/json'); }
 function importar(f){ if(!f) return; const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if(!d.semanas) throw 0; if(!confirm('¿Reemplazar todos los datos con los de esta copia?')) return; cambiar({t:'todo', estado:unirAlias(d)}); semanaSel = E.semanas.length-1; ir('inicio'); } catch(e){ alert('Ese archivo no es una copia de esta planilla.'); } }; r.readAsText(f); }
 function exportarCSV(){
   const s = E.semanas[semanaSel], l = [['Trabajador',...DIAS_L,'Horas','Tarifa','Hijos sembrados','Pago siembra','Bruto','Rebajo préstamo','Vales','A pagar','Nota'].join(';')];
@@ -759,6 +775,127 @@ async function importarSiembra(){
   }
   cambiar({t:'ajuste', clave:'siembraImportada', valor:true});
   alert(`Listo: se agregó la siembra de ${n} registros.`); vSiembra();
+}
+
+// ===== Comprobantes de pago por WhatsApp =====
+const ENVIADOS = 'gemelas-enviados';
+const claveEnvio = (s, n) => `${s.numero}|${n}`;
+const enviado = (s, n) => !!(leerJSON(ENVIADOS) || {})[claveEnvio(s, n)];
+function marcarEnviado(s, n){ const e = leerJSON(ENVIADOS) || {}; e[claveEnvio(s, n)] = Date.now(); escribirJSON(ENVIADOS, e); }
+const anio = iso => iso.slice(0, 4);
+const telWa = t => { const d = String(t||'').replace(/\D/g, ''); return d.length === 8 ? '506' + d : d; };
+const fmtTel = t => { const d = String(t||'').replace(/\D/g, ''); return d.length === 8 ? d.slice(0,4)+'-'+d.slice(4) : t; };
+
+function datosComprobante(idx, nombre){
+  const s = E.semanas[idx], f = s.filas.find(x => x.nombre === nombre), c = calcFila(f, s);
+  return {s, f, c, saldo: saldoHasta(nombre, idx), tel: (E.telefonos || {})[nombre] || ''};
+}
+function textoComprobante(d){
+  const {s, f, c, saldo} = d, L = [];
+  L.push('*Finca Orgánica Las Gemelas*', 'Comprobante de pago', '');
+  L.push(`*${f.nombre}*`, `Semana ${s.numero}: del viernes ${fecha(s.inicio)} al jueves ${fecha(s.fin)} de ${anio(s.fin)}`, '');
+  if (f.tipo === 'fijo') L.push(`Salario semanal: ${fmt(c.salario)}`);
+  else {
+    L.push('Horas: ' + f.horas.map((h,k) => `${DIAS_C[k]} ${horasTxt(+h||0)}`).join(' | '));
+    L.push(`Total: ${horasTxt(c.horas)} h × ${fmt(f.tarifa)} = ${fmt(c.salario)}`);
+  }
+  if (+f.hijos) L.push(`Siembra: ${(+f.hijos).toLocaleString('es-CR')} hijos × ${fmt2(tarifaHijo(s))} = ${fmt(c.siembra)}`);
+  if (+f.rebajo) L.push(`Rebajo de préstamo: −${fmt(f.rebajo)}`);
+  if (+f.vales) L.push(`Vales: −${fmt(f.vales)}`);
+  L.push('', `*A pagar: ${fmt(c.neto)}*`);
+  if (saldo > 0.5) L.push(`Saldo pendiente del préstamo: ${fmt(saldo)}`);
+  return L.join('\n');
+}
+// Dibuja el comprobante como imagen (PNG) para mandarlo por WhatsApp
+async function imagenComprobante(d){
+  const {s, f, c, saldo} = d;
+  try { await document.fonts.ready; } catch(e){}
+  const W = 720, esc2 = 2, fam = '"Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,sans-serif';
+  const H = 1000;   // se recorta al final según el contenido
+  const cv = document.createElement('canvas'); cv.width = W*esc2; cv.height = H*esc2;
+  const g = cv.getContext('2d'); g.scale(esc2, esc2);
+  const t = (txt, x, y, tam, peso = 400, color = '#16210F', al = 'left') => { g.font = `${peso} ${tam}px ${fam}`; g.fillStyle = color; g.textAlign = al; g.fillText(txt, x, y); };
+  g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#2E5B37'; g.fillRect(0, 0, W, 112);
+  t('Finca Orgánica Las Gemelas', 40, 52, 30, 800, '#FFFFFF'); t('Comprobante de pago', 40, 88, 22, 400, '#DCE8D8');
+  t(f.nombre, 40, 172, 44, 800);
+  t(`Semana ${s.numero}: del viernes ${fecha(s.inicio)} al jueves ${fecha(s.fin)} de ${anio(s.fin)}`, 40, 210, 21, 400, '#4E5A47');
+  let y = 250;
+  const cw = (W - 80 - 6*8) / 7;
+  f.horas.forEach((h, k) => {
+    const x = 40 + k*(cw+8), extra = +h > REGLAS.jornadaDiaria;
+    g.fillStyle = extra ? '#FCEBB0' : '#EEF2EA'; g.beginPath(); g.roundRect(x, y, cw, 78, 10); g.fill();
+    if (extra){ g.strokeStyle = '#F2B705'; g.lineWidth = 2; g.stroke(); }
+    t(DIAS_C[k], x + cw/2, y + 28, 18, 400, '#4E5A47', 'center'); t(+h ? horasTxt(+h) : '–', x + cw/2, y + 62, 26, 700, '#16210F', 'center');
+  });
+  y += 120;
+  const fila = (izq, der, color = '#16210F') => { t(izq, 40, y, 22, 400, '#4E5A47'); t(der, W-40, y, 24, 700, color, 'right'); g.fillStyle = '#D3DBCB'; g.fillRect(40, y+18, W-80, 1); y += 52; };
+  fila(f.tipo === 'fijo' ? 'Salario semanal' : `${horasTxt(c.horas)} horas × ${fmt(f.tarifa)}`, fmt(c.salario));
+  if (+f.hijos) fila(`Siembra: ${(+f.hijos).toLocaleString('es-CR')} hijos × ${fmt2(tarifaHijo(s))}`, fmt(c.siembra));
+  if (+f.rebajo) fila('Rebajo de préstamo', '−' + fmt(f.rebajo), '#A3391B');
+  if (+f.vales) fila('Vales', '−' + fmt(f.vales), '#A3391B');
+  y += 8;
+  g.fillStyle = '#F2B705'; g.beginPath(); g.roundRect(40, y, W-80, 96, 16); g.fill();
+  t('A pagar', 68, y + 58, 26, 700, '#1F1A00'); t(fmt(c.neto), W-68, y + 64, 44, 800, '#1F1A00', 'right');
+  y += 136;
+  if (saldo > 0.5){ t('Saldo pendiente del préstamo', 40, y, 22, 400, '#4E5A47'); t(fmt(saldo), W-40, y, 24, 700, '#A3391B', 'right'); y += 52; }
+  y += 4; t('Upala, Alajuela', 40, y, 18, 400, '#4E5A47');
+  const alto = y + 32, final = document.createElement('canvas'); final.width = W*esc2; final.height = alto*esc2;
+  final.getContext('2d').drawImage(cv, 0, 0);
+  return new Promise(r => final.toBlob(r, 'image/png'));
+}
+let compIdx = 0;
+function abrirComprobantes(){ compIdx = semanaSel; listaComprobantes(); }
+function listaComprobantes(){
+  const s = E.semanas[compIdx];
+  const filas = s.filas.map(f => ({f, c: calcFila(f, s)})).filter(x => x.c.neto > 0 || x.c.horas > 0);
+  const hechos = filas.filter(x => enviado(s, x.f.nombre)).length;
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>Comprobantes</h2><p>Semana ${s.numero}, del ${fecha(s.inicio)} al ${fecha(s.fin)}. Enviados: ${hechos} de ${filas.length}</p></div>${btnCerrar()}</div>
+    <ul class="lista comprobantes">${filas.map(({f,c}) => `<li><button class="fila" onclick="verComprobante('${encodeURIComponent(f.nombre)}')">
+      <span class="l1"><span class="nom">${enviado(s, f.nombre) ? '<span class="hecho" aria-label="Enviado">✓</span> ' : ''}${esc(f.nombre)}</span><span class="pago num">${fmt(c.neto)}</span></span>
+      <span class="l2"><span>${(E.telefonos||{})[f.nombre] ? fmtTel(E.telefonos[f.nombre]) : 'Sin número guardado'}</span><span>${enviado(s, f.nombre) ? 'Enviado' : 'Ver y enviar'}</span></span></button></li>`).join('') || '<li class="vacio">Nadie trabajó esta semana.</li>'}</ul></div>`;
+  if (!hoja.open) hoja.showModal();
+}
+let compActual = null;
+async function verComprobante(cod){
+  const nombre = decodeURIComponent(cod), d = datosComprobante(compIdx, nombre);
+  compActual = d;
+  const puedeImagen = !!(navigator.canShare && navigator.canShare({files: [new File([new Blob()], 'x.png', {type: 'image/png'})]}));
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>${esc(nombre)}</h2><p>Comprobante de la semana ${d.s.numero}</p></div>${btnCerrar()}</div>
+    <img class="vista-comp" id="vista-comp" alt="Comprobante de pago de ${esc(nombre)}">
+    <label class="campo">WhatsApp de ${esc(nombre)}<small>8 números, por ejemplo 8888-8888</small>
+      <input id="cp-tel" inputmode="tel" value="${esc(fmtTel(d.tel))}" placeholder="Sin número" onchange="guardarTel()"></label>
+    <button class="btn ancho" onclick="enviarImagen()">${puedeImagen ? 'Enviar imagen por WhatsApp' : 'Descargar imagen'}</button>
+    <button class="btn sec ancho" onclick="enviarTexto()">Enviar como mensaje de texto</button>
+    <button class="btn sec ancho" onclick="listaComprobantes()">Volver a la lista</button></div>`;
+  if (!hoja.open) hoja.showModal();
+  const blob = await imagenComprobante(d); compActual.blob = blob;
+  const img = $('vista-comp'); if (img) img.src = URL.createObjectURL(blob);
+}
+function guardarTel(){
+  const v = $('cp-tel').value.replace(/\D/g, '');
+  if (v && v.length !== 8 && !(v.length === 11 && v.startsWith('506'))) return alert('El número debe tener 8 números.');
+  cambiar({t:'telefono', nombre: compActual.f.nombre, valor: v.length === 11 ? v.slice(3) : v}); compActual.tel = v;
+}
+function enviarTexto(){
+  const d = compActual, tel = telWa($('cp-tel').value);
+  window.open(`https://wa.me/${tel}?text=${encodeURIComponent(textoComprobante(d))}`, '_blank');
+  marcarEnviado(d.s, d.f.nombre);
+}
+async function enviarImagen(){
+  const d = compActual, blob = d.blob || await imagenComprobante(d);
+  const archivo = new File([blob], `comprobante-${d.f.nombre}-semana-${d.s.numero}.png`.replace(/\s+/g,'-'), {type: 'image/png'});
+  if (navigator.canShare && navigator.canShare({files: [archivo]})){
+    try { await navigator.share({files: [archivo], text: `Comprobante de pago, semana ${d.s.numero}`}); marcarEnviado(d.s, d.f.nombre); }
+    catch(e){ if (e.name !== 'AbortError') alert('No se pudo compartir. Use "Enviar como mensaje de texto".'); }
+  } else { bajar(archivo.name, blob, 'image/png'); marcarEnviado(d.s, d.f.nombre); }
+}
+function formTelefono(cod){
+  const n = decodeURIComponent(cod), t = (E.telefonos||{})[n] || '';
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>${esc(n)}</h2><p>Número para mandarle sus comprobantes</p></div>${btnCerrar()}</div>
+    <label class="campo">WhatsApp<small>8 números, por ejemplo 8888-8888</small><input id="tl" inputmode="tel" value="${esc(fmtTel(t))}" placeholder="Sin número"></label>
+    <button class="btn ancho" onclick="const v=$('tl').value.replace(/\\D/g,'');if(v&&v.length!==8)return alert('El número debe tener 8 números.');cambiar({t:'telefono',nombre:decodeURIComponent('${cod}'),valor:v});hoja.close();vPersonas()">Guardar número</button></div>`;
+  hoja.showModal();
 }
 
 // ===== Usuarios (administrador) =====

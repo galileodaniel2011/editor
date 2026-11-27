@@ -17,14 +17,14 @@
 
   // Qué puede hacer cada rol
   const PERMISOS = {
-    admin: ['fila', 'semanaNueva', 'borrarSemana', 'mov', 'borrarMov', 'mapa', 'todo', 'tarifaHijo', 'ajuste'],
+    admin: ['fila', 'semanaNueva', 'borrarSemana', 'mov', 'borrarMov', 'mapa', 'todo', 'tarifaHijo', 'ajuste', 'telefono'],
     encargado: ['fila', 'semanaNueva', 'borrarSemana']
   };
   function permitido(op, rol) { return !!(PERMISOS[rol] && PERMISOS[rol].includes(op && op.t)); }
 
   // Aplica un cambio sobre el estado. Devuelve true si cambió algo.
   function aplicarOp(E, op) {
-    E.movimientos ||= []; E.vacTomadas ||= {}; E.ajusteAguinaldo ||= {}; E.ajustes ||= {};
+    E.movimientos ||= []; E.vacTomadas ||= {}; E.ajusteAguinaldo ||= {}; E.ajustes ||= {}; E.telefonos ||= {};
     switch (op.t) {
       case 'fila': {
         const s = E.semanas.find(x => x.numero === op.semana); if (!s) return false;
@@ -68,6 +68,12 @@
         const s = E.semanas.find(x => x.numero === op.semana); if (!s) return false;
         s.tarifaHijo = tarifaValida(op.valor); return true;
       }
+      case 'telefono': {
+        const nombre = String(op.nombre || '').slice(0, 60), tel = String(op.valor || '').replace(/[^\d+]/g, '').slice(0, 16);
+        if (!nombre) return false;
+        if (tel) E.telefonos[nombre] = tel; else delete E.telefonos[nombre];
+        return true;
+      }
       case 'ajuste': {
         if (!['siembraImportada'].includes(op.clave)) return false;
         E.ajustes[op.clave] = !!op.valor; return true;
@@ -76,7 +82,7 @@
         const d = op.estado;
         if (!d || !Array.isArray(d.semanas) || !d.semanas.length) return false;
         E.semanas = d.semanas.map(s => ({ numero: num(s.numero), inicio: String(s.inicio), fin: String(s.fin), titulo: '', tarifaHijo: tarifaValida(s.tarifaHijo), filas: (s.filas || []).map(limpiarFila) }));
-        E.ajustes = { ...(d.ajustes || {}) };
+        E.ajustes = { ...(d.ajustes || {}) }; E.telefonos = { ...(d.telefonos || {}) };
         E.movimientos = []; (d.movimientos || []).forEach(m => aplicarOp(E, { t: 'mov', mov: m }));
         E.vacTomadas = { ...(d.vacTomadas || {}) }; E.ajusteAguinaldo = { ...(d.ajusteAguinaldo || {}) };
         return true;
