@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RRHH Las Gemelas</title>
+<style>
+:root{--bg:#f6f7f2;--card:#fff;--tx:#1f2a1c;--mut:#667062;--ac:#3f7d20;--ac2:#e9f3e1;--bd:#dfe3d8;--warn:#b45309;--warnbg:#fff4e0;--bad:#b91c1c;--badbg:#fdecec}
+@media (prefers-color-scheme:dark){:root{--bg:#141812;--card:#1d231a;--tx:#e8eee3;--mut:#a1ab9b;--ac:#8fd16a;--ac2:#25331d;--bd:#323b2d;--warn:#f5b454;--warnbg:#3a2c12;--bad:#f87171;--badbg:#3b1717}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+header{background:var(--ac);color:#fff;padding:14px 16px}
+@media (prefers-color-scheme:dark){header{color:#10170c}}
+header h1{margin:0;font-size:19px}header p{margin:2px 0 0;font-size:13px;opacity:.9}
+nav{display:flex;gap:4px;overflow-x:auto;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5}
+nav button{border:0;background:none;color:var(--tx);padding:8px 12px;border-radius:8px;font:inherit;white-space:nowrap;cursor:pointer}
+nav button.on{background:var(--ac2);color:var(--ac);font-weight:600}
+main{max-width:1150px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px}
+.kpi b{display:block;font-size:22px}.kpi span{color:var(--mut);font-size:13px}
+h2{font-size:17px;margin:0 0 10px}
+.mut{color:var(--mut);font-size:13px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:12px;color:var(--mut);font-weight:600;position:sticky;top:0;background:var(--card)}
+tfoot td{font-weight:700}
+input,select,textarea{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:5px 7px}
+td input.h{width:62px;text-align:right}td input.m{width:90px;text-align:right}
+td.ot{background:var(--warnbg)}
+.btn{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
+@media (prefers-color-scheme:dark){.btn{color:#10170c}}
+.btn.sec{background:var(--ac2);color:var(--ac)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.alert{border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:14px}
+.alert.w{background:var(--warnbg);color:var(--warn)}.alert.b{background:var(--badbg);color:var(--bad)}
+.pos{color:var(--bad);font-weight:600}
+.tag{font-size:11px;padding:1px 6px;border-radius:99px;background:var(--ac2);color:var(--ac)}
+@media print{nav,.noprint{display:none}body{background:#fff}.card{border:0}}
+</style>
+</head>
+<body>
+<header><h1>RRHH · Finca Orgánica Las Gemelas</h1><p>Upala, Costa Rica · planilla semanal de viernes a jueves</p></header>
+<nav id="nav"></nav>
+<main id="app"></main>
+<script src="datos.js"></script>
+<script>
+// ===== Reglas (revisar cada año) =====
+const REGLAS = {
+  salarioMinimoDia: 12436.41,   // Trabajador no calificado 2026 (Decreto 45303-MTSS). Verificar.
+  jornadaDiaria: 8,             // horas ordinarias diurnas
+  recargoExtra: 1.5,            // horas extra se pagan al 150%
+  diasVacPorSemana: 12/50,      // 2 semanas (12 días hábiles) por cada 50 semanas
+  aguinaldoDesde: '2025-12-01', aguinaldoHasta: '2026-11-30'
+};
+const minHora = REGLAS.salarioMinimoDia / REGLAS.jornadaDiaria;
+const DIAS = ['Vie','Sáb','Dom','Lun','Mar','Mié','Jue'];
+const CLAVE = 'rrhh-gemelas-v1';
+const fmt = n => '₡' + Math.round(n||0).toLocaleString('es-CR');
+const esc = s => String(s??'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// ===== Estado: datos del Excel + cambios guardados en este navegador =====
+let E = cargar();
+function cargar(){
+  try { const s = JSON.parse(localStorage.getItem(CLAVE)); if (s && s.semanas) return s; } catch(e){}
+  return inicial();
+}
+function inicial(){
+  const base = (window.DATOS && window.DATOS.semanas && window.DATOS.semanas.length) ? window.DATOS.semanas
+    : [{numero:1, inicio:'2025-12-26', fin:'2026-01-01', titulo:'', filas:[]}];  // sin datos.js: empieza vacía
+  const semanas = structuredClone(base);
+  // Saldo de préstamos: el último "debe X" anotado para cada persona
+  const ultimo = {};
+  semanas.forEach(s => s.filas.forEach(f => { ultimo[f.nombre] = {deuda: f.deuda, fecha: s.fin}; f.rebajo = 0; }));
+  const movimientos = Object.entries(ultimo).filter(([,u]) => u.deuda > 0)
+    .map(([nombre,u], i) => ({id: 'x'+i, nombre, fecha: u.fecha, tipo: 'prestamo', monto: u.deuda, nota: 'Saldo según el Excel'}));
+  return {semanas, movimientos, vacTomadas: {}, ajusteAguinaldo: {}};
+}
+function guardar(){ try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch(e){ alert('No se pudo guardar en este navegador.'); } }
+
+// ===== Cálculos =====
+function calcFila(f){
+  const horas = f.horas.reduce((a,b)=>a+(+b||0),0);
+  const extra = f.horas.reduce((a,b)=>a+Math.max(0,(+b||0)-REGLAS.jornadaDiaria),0);
+  const bruto = f.tipo === 'fijo' ? +f.tarifa : horas * f.tarifa;
+  const extraLegal = f.tipo === 'fijo' ? 0 : extra * f.tarifa * (REGLAS.recargoExtra - 1); // lo que faltaría por recargo
+  return {horas, extra, bruto, extraLegal, neto: bruto - (+f.rebajo||0)};
+}
+function personas(){
+  const m = {};
+  E.semanas.forEach(s => s.filas.forEach(f => {
+    const c = calcFila(f), p = m[f.nombre] ??= {nombre:f.nombre, semanas:0, dias:0, horas:0, bruto:0, brutoAgui:0, extra:0, extraLegal:0, tarifa:0, tipo:'', ultima:''};
+    if (c.horas > 0 || f.tipo === 'fijo'){ p.semanas++; p.ultima = s.fin; }
+    p.dias += f.horas.filter(h=>+h>0).length;
+    p.horas += c.horas; p.bruto += c.bruto; p.extra += c.extra; p.extraLegal += c.extraLegal;
+    if (s.inicio >= REGLAS.aguinaldoDesde && s.fin <= REGLAS.aguinaldoHasta) p.brutoAgui += c.bruto;
+    p.tarifa = f.tarifa; p.tipo = f.tipo;
+  }));
+  return Object.values(m).sort((a,b)=>b.bruto-a.bruto);
+}
+function saldos(){
+  const s = {};
+  E.movimientos.forEach(m => s[m.nombre] = (s[m.nombre]||0) + (m.tipo==='abono' ? -m.monto : +m.monto));
+  E.semanas.forEach(se => se.filas.forEach(f => { if (+f.rebajo) s[f.nombre] = (s[f.nombre]||0) - f.rebajo; }));
+  return s;
+}
+
+// ===== Pantallas =====
+const PANTALLAS = {resumen:'Resumen', planilla:'Planilla semanal', personal:'Colaboradores', prestamos:'Préstamos y adelantos', aguinaldo:'Aguinaldo', vacaciones:'Vacaciones', datos:'Respaldo'};
+let actual = 'resumen', semanaSel = E.semanas.length - 1;
+function nav(){
+  document.getElementById('nav').innerHTML = Object.entries(PANTALLAS)
+    .map(([k,v]) => `<button class="${k===actual?'on':''}" onclick="ir('${k}')">${v}</button>`).join('');
+}
+function ir(k){ actual = k; nav(); window['v_'+k](); window.scrollTo(0,0); }
+
+function v_resumen(){
+  const ps = personas(), s = E.semanas[E.semanas.length-1];
+  const tot = ps.reduce((a,p)=>a+p.bruto,0), extraFalt = ps.reduce((a,p)=>a+p.extraLegal,0);
+  const ult = s.filas.map(calcFila), activos = ult.filter(c=>c.horas>0).length;
+  const deuda = Object.values(saldos()).reduce((a,b)=>a+Math.max(0,b),0);
+  const agui = ps.reduce((a,p)=>a+p.brutoAgui/12,0);
+  const bajoMin = [...new Set(s.filas.filter(f=>f.tipo==='hora' && f.tarifa < minHora - 0.01).map(f=>f.nombre))];
+  app(`
+  <div class="kpis">
+    <div class="kpi"><span>Pagado en el año (${E.semanas.length} semanas)</span><b>${fmt(tot)}</b></div>
+    <div class="kpi"><span>Planilla semana ${s.numero}</span><b>${fmt(ult.reduce((a,c)=>a+c.bruto,0))}</b></div>
+    <div class="kpi"><span>Trabajaron esa semana</span><b>${activos} personas</b></div>
+    <div class="kpi"><span>Aguinaldo estimado (total)</span><b>${fmt(agui)}</b></div>
+    <div class="kpi"><span>Le deben a la finca</span><b>${fmt(deuda)}</b></div>
+  </div>
+  <div class="card"><h2>Cosas a revisar</h2>
+    <div class="alert b">En el Excel, el "Total Planilla" de las semanas 44 a 48 no suma a la última persona (Astuar o Didier). Esta app suma a todos.</div>
+    <div class="alert w">Horas extra: hay ${Math.round(ps.reduce((a,p)=>a+p.extra,0))} horas trabajadas por encima de ${REGLAS.jornadaDiaria} h al día, pagadas a tarifa normal. La ley pide pagarlas al 150 %. La diferencia acumulada sería de unos <b>${fmt(extraFalt)}</b>.</div>
+    ${bajoMin.length ? `<div class="alert w">Pago por hora menor al salario mínimo 2026 para trabajador no calificado (₡${minHora.toFixed(2)}/h, o sea ₡${REGLAS.salarioMinimoDia.toLocaleString('es-CR')} por jornada de 8 h): ${bajoMin.map(esc).join(', ')}. Con ₡1.550/h la diferencia es de unos ₡5 por hora, pero conviene subir la tarifa y confirmar la categoría con el MTSS.</div>`:''}
+    <div class="alert w">El Excel empieza el 26 de diciembre de 2025. Para el aguinaldo faltan los salarios del 1 al 25 de diciembre de 2025 y del 27 al 30 de noviembre de 2026. Se pueden sumar a mano en la pestaña Aguinaldo.</div>
+    <p class="mut">Montos orientativos. Antes de pagar, confirmarlos con un contador o con el Ministerio de Trabajo.</p>
+  </div>`);
+}
+
+function v_planilla(){
+  const s = E.semanas[semanaSel];
+  const opts = E.semanas.map((x,i)=>`<option value="${i}" ${i===semanaSel?'selected':''}>Semana ${x.numero} · ${x.inicio} al ${x.fin}</option>`).join('');
+  const sal = saldos();
+  let tb = 0, tn = 0, th = 0;
+  const filas = s.filas.map((f,i) => {
+    const c = calcFila(f); tb += c.bruto; tn += c.neto; th += c.horas;
+    return `<tr><td>${esc(f.nombre)} ${f.tipo==='fijo'?'<span class="tag">fijo</span>':''}</td>
+      ${f.horas.map((h,d)=>`<td class="${+h>REGLAS.jornadaDiaria?'ot':''}"><input class="h" type="number" step="0.5" min="0" value="${+h||''}" onchange="setH(${i},${d},this.value)"></td>`).join('')}
+      <td>${c.horas}</td><td><input class="m" type="number" value="${f.tarifa}" onchange="setF(${i},'tarifa',this.value)"></td>
+      <td>${fmt(c.bruto)}</td><td><input class="m" type="number" min="0" value="${+f.rebajo||''}" placeholder="0" onchange="setF(${i},'rebajo',this.value)"></td>
+      <td><b>${fmt(c.neto)}</b></td><td class="${(sal[f.nombre]||0)>0?'pos':''}">${fmt(sal[f.nombre]||0)}</td>
+      <td style="text-align:left"><input value="${esc(f.nota)}" onchange="setF(${i},'nota',this.value)" style="width:170px"></td></tr>`;
+  }).join('');
+  app(`<div class="card">
+    <div class="row noprint"><select onchange="semanaSel=+this.value;v_planilla()">${opts}</select>
+      <button class="btn" onclick="nuevaSemana()">+ Nueva semana</button>
+      <button class="btn sec" onclick="agregarPersona()">+ Persona</button>
+      <button class="btn sec" onclick="print()">Imprimir</button></div>
+    <h2>Semana ${s.numero}: ${s.inicio} al ${s.fin}</h2>
+    <p class="mut">Las celdas naranjas tienen más de ${REGLAS.jornadaDiaria} horas (horas extra). "Rebajo" descuenta del préstamo de la persona.</p>
+    <div class="tw"><table><thead><tr><th>Colaborador</th>${DIAS.map(d=>`<th>${d}</th>`).join('')}<th>Horas</th><th>₡/hora</th><th>Bruto</th><th>Rebajo</th><th>A pagar</th><th>Saldo préstamo</th><th>Nota</th></tr></thead>
+    <tbody>${filas}</tbody><tfoot><tr><td>Total</td><td colspan="7"></td><td>${th}</td><td></td><td>${fmt(tb)}</td><td></td><td>${fmt(tn)}</td><td colspan="2"></td></tr></tfoot></table></div></div>`);
+}
+function setH(i,d,v){ E.semanas[semanaSel].filas[i].horas[d] = +v||0; guardar(); v_planilla(); }
+function setF(i,k,v){ E.semanas[semanaSel].filas[i][k] = k==='nota' ? v : (+v||0); guardar(); v_planilla(); }
+function nuevaSemana(){
+  const u = E.semanas[E.semanas.length-1], ini = new Date(u.fin+'T12:00'); ini.setDate(ini.getDate()+1);
+  const fin = new Date(ini); fin.setDate(fin.getDate()+6); const iso = d => d.toISOString().slice(0,10);
+  E.semanas.push({numero: u.numero+1, inicio: iso(ini), fin: iso(fin), titulo: '',
+    filas: u.filas.map(f => ({nombre:f.nombre, horas:[0,0,0,0,0,0,0], tipo:f.tipo, tarifa:f.tarifa, nota:'', rebajo:0}))});
+  semanaSel = E.semanas.length-1; guardar(); v_planilla();
+}
+function agregarPersona(){
+  const n = prompt('Nombre de la persona:'); if (!n) return;
+  const t = +prompt('Pago por hora (₡):', Math.ceil(minHora)) || 0;
+  E.semanas[semanaSel].filas.push({nombre:n.trim(), horas:[0,0,0,0,0,0,0], tipo:'hora', tarifa:t, nota:'', rebajo:0});
+  guardar(); v_planilla();
+}
+
+function v_personal(){
+  const ps = personas(), lim = E.semanas[E.semanas.length-1].inicio;
+  app(`<div class="card"><h2>Colaboradores (${ps.length})</h2><p class="mut">Hay nombres que podrían ser la misma persona (ej. "Daniel", "Daniel G", "Daniel operador"). Conviene registrar cédula y un nombre único.</p>
+  <div class="tw"><table><thead><tr><th>Nombre</th><th>Semanas</th><th>Días</th><th>Horas</th><th>Horas extra</th><th>Tarifa actual</th><th>Pagado</th><th>Última semana</th></tr></thead><tbody>
+  ${ps.map(p=>`<tr><td>${esc(p.nombre)} ${p.ultima>=lim?'<span class="tag">activo</span>':''}</td><td>${p.semanas}</td><td>${p.dias}</td><td>${p.horas}</td><td>${p.extra}</td><td>${p.tipo==='fijo'?fmt(p.tarifa)+'/sem':fmt(p.tarifa)+'/h'}</td><td>${fmt(p.bruto)}</td><td>${p.ultima||'—'}</td></tr>`).join('')}
+  </tbody></table></div></div>`);
+}
+
+function v_prestamos(){
+  const sal = saldos(), nombres = personas().map(p=>p.nombre);
+  const conSaldo = Object.entries(sal).filter(([,v])=>Math.abs(v)>0.5).sort((a,b)=>b[1]-a[1]);
+  app(`<div class="card"><h2>Registrar movimiento</h2>
+    <div class="row"><select id="mn">${nombres.map(n=>`<option>${esc(n)}</option>`).join('')}</select>
+    <select id="mt"><option value="prestamo">Préstamo</option><option value="adelanto">Adelanto de salario</option><option value="abono">Abono / pago</option></select>
+    <input id="mm" type="number" placeholder="Monto ₡" style="width:120px"><input id="mf" type="date" value="${new Date().toISOString().slice(0,10)}">
+    <input id="mo" placeholder="Nota (ej. útiles, repuesto)"><button class="btn" onclick="addMov()">Guardar</button></div>
+    <p class="mut">Los rebajos que se pongan en la planilla semanal también bajan el saldo.</p></div>
+  <div class="card"><h2>Saldos pendientes</h2><div class="tw"><table><thead><tr><th>Colaborador</th><th>Saldo</th></tr></thead><tbody>
+    ${conSaldo.map(([n,v])=>`<tr><td>${esc(n)}</td><td class="${v>0?'pos':''}">${fmt(v)}</td></tr>`).join('') || '<tr><td>Nadie debe nada</td><td></td></tr>'}
+    </tbody><tfoot><tr><td>Total</td><td>${fmt(conSaldo.reduce((a,[,v])=>a+v,0))}</td></tr></tfoot></table></div></div>
+  <div class="card"><h2>Movimientos</h2><div class="tw"><table><thead><tr><th>Fecha</th><th>Colaborador</th><th>Tipo</th><th>Monto</th><th>Nota</th><th></th></tr></thead><tbody>
+    ${[...E.movimientos].sort((a,b)=>b.fecha.localeCompare(a.fecha)).map(m=>`<tr><td>${m.fecha}</td><td style="text-align:left">${esc(m.nombre)}</td><td>${m.tipo}</td><td>${fmt(m.monto)}</td><td style="text-align:left">${esc(m.nota)}</td><td><button class="btn sec" onclick="delMov('${m.id}')">Borrar</button></td></tr>`).join('')}
+  </tbody></table></div></div>`);
+}
+function addMov(){
+  const g = id => document.getElementById(id).value, monto = +g('mm');
+  if (!monto) return alert('Escriba el monto');
+  E.movimientos.push({id: Date.now().toString(36), nombre:g('mn'), tipo:g('mt'), monto, fecha:g('mf'), nota:g('mo')});
+  guardar(); v_prestamos();
+}
+function delMov(id){ if (confirm('¿Borrar este movimiento?')){ E.movimientos = E.movimientos.filter(m=>m.id!==id); guardar(); v_prestamos(); } }
+
+function v_aguinaldo(){
+  const ps = personas().filter(p=>p.brutoAgui>0); let t = 0;
+  const rows = ps.map(p => { const aj = +E.ajusteAguinaldo[p.nombre]||0, a = (p.brutoAgui+aj)/12; t += a;
+    return `<tr><td>${esc(p.nombre)}</td><td>${p.semanas}</td><td>${fmt(p.brutoAgui)}</td><td><input class="m" type="number" value="${aj||''}" placeholder="0" onchange="E.ajusteAguinaldo['${esc(p.nombre)}']=+this.value||0;guardar();v_aguinaldo()"></td><td><b>${fmt(a)}</b></td></tr>`; }).join('');
+  app(`<div class="card"><h2>Aguinaldo ${REGLAS.aguinaldoHasta.slice(0,4)}</h2>
+  <p class="mut">Fórmula de ley: todo lo ganado (incluye horas extra) del 1 de diciembre al 30 de noviembre, dividido entre 12. Se paga en los primeros 20 días de diciembre. Si alguien entró o salió durante el año, recibe la parte proporcional (ya sale así, porque solo se suma lo que ganó).</p>
+  <p class="mut">"Ajuste" sirve para sumar lo que se pagó del 1 al 25 de diciembre de 2025 y del 27 al 30 de noviembre de 2026, que no está en el Excel.</p>
+  <div class="tw"><table><thead><tr><th>Colaborador</th><th>Semanas</th><th>Ganado en el periodo</th><th>Ajuste ₡</th><th>Aguinaldo</th></tr></thead><tbody>${rows}</tbody>
+  <tfoot><tr><td>Total</td><td></td><td></td><td></td><td>${fmt(t)}</td></tr></tfoot></table></div></div>`);
+}
+
+function v_vacaciones(){
+  const ps = personas().filter(p=>p.semanas>0);
+  app(`<div class="card"><h2>Vacaciones</h2>
+  <p class="mut">Por ley: 2 semanas pagadas por cada 50 semanas trabajadas (aquí se toman como 12 días hábiles). Si la persona trabajó menos, le toca la parte proporcional (aprox. 1 día por mes). El día se paga con el promedio de lo que ganó. Es una estimación.</p>
+  <div class="tw"><table><thead><tr><th>Colaborador</th><th>Semanas</th><th>Días ganados</th><th>Días tomados</th><th>Disponibles</th><th>Valor del día</th><th>Valor disponible</th></tr></thead><tbody>
+  ${ps.map(p=>{ const g = Math.round(p.semanas*REGLAS.diasVacPorSemana*10)/10, tom = +E.vacTomadas[p.nombre]||0, disp = Math.max(0,g-tom), vd = p.dias ? p.bruto/p.dias : 0;
+    return `<tr><td>${esc(p.nombre)}</td><td>${p.semanas}</td><td>${g}</td><td><input class="h" type="number" step="0.5" value="${tom||''}" placeholder="0" onchange="E.vacTomadas['${esc(p.nombre)}']=+this.value||0;guardar();v_vacaciones()"></td><td><b>${disp}</b></td><td>${fmt(vd)}</td><td>${fmt(disp*vd)}</td></tr>`;}).join('')}
+  </tbody></table></div></div>`);
+}
+
+function v_datos(){
+  app(`<div class="card"><h2>Respaldo</h2>
+  <p class="mut">Los cambios se guardan solo en este navegador. Descargue un respaldo cada semana y guárdelo en Drive o WhatsApp.</p>
+  <div class="row"><button class="btn" onclick="exportar()">Descargar respaldo</button>
+  <label class="btn sec">Cargar respaldo<input type="file" accept=".json" hidden onchange="importar(this.files[0])"></label>
+  <button class="btn sec" onclick="exportarCSV()">Planilla de la semana a Excel (CSV)</button>
+  <button class="btn sec" onclick="if(confirm('¿Borrar todos los cambios y volver a los datos del Excel?')){localStorage.removeItem(CLAVE);E=inicial();ir('resumen')}">Reiniciar</button></div></div>`);
+}
+function bajar(nombre, contenido, tipo){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([contenido],{type:tipo})); a.download = nombre; a.click(); }
+function exportar(){ bajar('respaldo-rrhh-'+new Date().toISOString().slice(0,10)+'.json', JSON.stringify(E), 'application/json'); }
+function importar(f){ const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if(!d.semanas) throw 0; E = d; guardar(); ir('resumen'); } catch(e){ alert('Archivo no válido'); } }; r.readAsText(f); }
+function exportarCSV(){
+  const s = E.semanas[semanaSel], l = [['Colaborador',...DIAS,'Horas','Tarifa','Bruto','Rebajo','A pagar','Nota'].join(';')];
+  s.filas.forEach(f=>{ const c = calcFila(f); l.push([f.nombre,...f.horas,c.horas,f.tarifa,c.bruto,+f.rebajo||0,c.neto,(f.nota||'').replace(/;/g,',')].join(';')); });
+  bajar(`planilla-semana-${s.numero}.csv`, '﻿'+l.join('\n'), 'text/csv');
+}
+function app(h){ document.getElementById('app').innerHTML = h; }
+ir('resumen');
+</script>
+</body>
+</html>
