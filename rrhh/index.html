@@ -61,9 +61,11 @@ main{padding:4px 16px calc(var(--tab) + 28px + env(safe-area-inset-bottom));max-
 /* ===== Piezas ===== */
 .titulo{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
 .titulo h1{font-size:var(--t-xl);font-weight:800}
-.semana{display:flex;align-items:center;gap:6px;margin-top:6px}
-.semana b{font-size:var(--t-m)}
-.semana span{color:var(--tinta2);font-size:var(--t-s)}
+.semana{display:flex;align-items:center;gap:10px;margin-top:10px}
+.semana-txt{flex:1;text-align:center;min-width:0}
+.semana-txt b{display:block;font-size:var(--t-l)}
+.semana-txt span{color:var(--tinta2);font-size:var(--t-s)}
+@media (min-width:900px){.semana{max-width:520px}}
 .icono{width:44px;height:44px;border-radius:50%;border:1px solid var(--linea);background:var(--hoja);display:inline-grid;place-items:center;cursor:pointer;flex:none}
 .icono:disabled{opacity:.35;cursor:default}
 .icono svg{width:22px;height:22px}
@@ -102,6 +104,12 @@ main{padding:4px 16px calc(var(--tab) + 28px + env(safe-area-inset-bottom));max-
 .btn.sec{background:var(--hoja);color:var(--corona);border:2px solid var(--corona)}
 .btn.peligro{background:var(--hoja);color:var(--suelo);border:2px solid var(--suelo)}
 .btn.ancho{width:100%}
+.btn.chico{min-height:44px;padding:0 14px;font-size:var(--t-s);white-space:nowrap}
+.marcas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:44vh;overflow-y:auto;overflow-x:hidden}
+.marca-p{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 12px;border:1px solid var(--linea);border-radius:12px;background:var(--fondo);font-weight:600;cursor:pointer}
+.marca-p input{width:22px;height:22px;accent-color:var(--corona);flex:none}
+.marca-p span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.marca-p:has(input:checked){border-color:var(--corona);background:var(--corona-suave)}
 
 .datos{display:grid;grid-template-columns:1fr auto;margin:0}
 .datos dt,.datos dd{padding:13px 16px;border-top:1px solid var(--linea);margin:0}
@@ -249,6 +257,7 @@ function saldos(){
 const DIAS_C = ['Vi','Sá','Do','Lu','Ma','Mi','Ju'];
 const DIAS_L = ['Viernes','Sábado','Domingo','Lunes','Martes','Miércoles','Jueves'];
 const MES = ['ene','feb','mar','abr','may','jun','jul','ago','set','oct','nov','dic'];
+const personasTxt = n => `${n} ${n===1?'persona':'personas'}`;
 const fecha = iso => { const [,m,d] = iso.split('-'); return `${+d} ${MES[+m-1]}`; };
 const diaDe = (iso, k) => { const d = new Date(iso+'T12:00'); d.setDate(d.getDate()+k); return `${d.getDate()} ${MES[d.getMonth()]}`; };
 const horasTxt = h => (Math.round(h*10)/10).toLocaleString('es-CR');
@@ -307,9 +316,10 @@ function vInicio(){
   <section class="sobre" aria-label="Pago de la última semana">
     <p>Semana ${s.numero}, del ${fecha(s.inicio)} al ${fecha(s.fin)}, se paga</p>
     <div class="monto num">${fmt(tot)}</div>
-    <div class="det"><span>${activos} personas trabajaron</span><span class="num">${horasTxt(cs.reduce((a,c)=>a+c.horas,0))} horas</span></div>
+    <div class="det"><span>${activos===1?'1 persona trabajó':activos+' personas trabajaron'}</span><span class="num">${horasTxt(cs.reduce((a,c)=>a+c.horas,0))} horas</span></div>
   </section>
-  <div class="acciones"><button class="btn" onclick="semanaSel=${E.semanas.length-1};ir('planilla')">Abrir la planilla de esta semana</button></div>
+  <div class="acciones"><button class="btn" onclick="semanaSel=${E.semanas.length-1};ir('planilla')">Abrir la planilla de la semana ${s.numero}</button>
+    <button class="btn sec" onclick="formSemanaNueva()">Semana nueva</button></div>
   <section class="panel"><h2>En lo que va del año</h2>
     <dl class="datos num">
       <dt>Pagado en salarios</dt><dd>${fmt(anio)}</dd>
@@ -334,18 +344,19 @@ function vPlanilla(){
     <span class="l2 num"><span>${f.tipo==='fijo' ? 'Pago fijo semanal' : `${horasTxt(c.horas)} h a ${fmt(f.tarifa)}`}${+f.rebajo?`, rebajo ${fmt(f.rebajo)}`:''}</span>
       ${(sal[f.nombre]||0)>0.5 ? `<span class="debe">Debe ${fmt(sal[f.nombre])}</span>` : ''}</span></button></li>`;
   app(`
-  <div class="titulo"><h1>Planilla</h1>
-    <span><button class="icono" onclick="cambiarSemana(-1)" ${semanaSel===0?'disabled':''} aria-label="Semana anterior">${svg('izq')}</button>
-    <button class="icono" onclick="cambiarSemana(1)" ${semanaSel===E.semanas.length-1?'disabled':''} aria-label="Semana siguiente">${svg('der')}</button></span></div>
-  <div class="semana"><b>Semana ${s.numero}</b><span>del viernes ${fecha(s.inicio)} al jueves ${fecha(s.fin)}</span></div>
+  <div class="titulo"><h1>Planilla</h1><button class="btn sec chico" onclick="formSemanaNueva()">+ Semana nueva</button></div>
+  <div class="semana">
+    <button class="icono" onclick="cambiarSemana(-1)" ${semanaSel===0?'disabled':''} aria-label="Semana anterior">${svg('izq')}</button>
+    <div class="semana-txt"><b>Semana ${s.numero}</b><span>del viernes ${fecha(s.inicio)} al jueves ${fecha(s.fin)}</span></div>
+    <button class="icono" onclick="cambiarSemana(1)" ${semanaSel===E.semanas.length-1?'disabled':''} aria-label="Semana siguiente">${svg('der')}</button></div>
   <section class="sobre" aria-label="Total de la semana">
     <p>A pagar esta semana</p><div class="monto num">${fmt(tn)}</div>
-    <div class="det num"><span>${filas.filter(x=>x.c.horas>0||x.f.tipo==='fijo').length} personas</span><span>${horasTxt(filas.reduce((a,x)=>a+x.c.horas,0))} horas</span>${tr?`<span>Rebajos ${fmt(tr)}</span>`:''}</div>
+    <div class="det num"><span>${personasTxt(filas.filter(x=>x.c.horas>0||x.f.tipo==='fijo').length)}</span><span>${horasTxt(filas.reduce((a,x)=>a+x.c.horas,0))} horas</span>${tr?`<span>Rebajos ${fmt(tr)}</span>`:''}</div>
   </section>
   <div class="solo-cel">
     <input class="buscar" type="search" placeholder="Buscar trabajador" value="${esc(filtro)}" oninput="filtro=this.value;vPlanilla();const b=document.querySelector('.buscar');b.focus();b.setSelectionRange(b.value.length,b.value.length)" aria-label="Buscar trabajador">
     <p style="color:var(--tinta2);font-size:var(--t-s);margin:10px 4px 0">Toque un nombre para cambiar sus horas. En dorado, los días con más de ${REGLAS.jornadaDiaria} horas.</p>
-    <div class="panel" style="margin-top:12px"><ul class="lista">${con.map(tarjeta).join('') || '<li class="vacio">Nadie con horas todavía. Toque un nombre abajo para anotarlas.</li>'}</ul></div>
+    <div class="panel" style="margin-top:12px"><ul class="lista">${con.map(tarjeta).join('') || `<li class="vacio">${semanaVacia(s)?`Semana ${s.numero} lista. Toque un nombre abajo para anotar sus horas.`:'Nadie coincide con la búsqueda.'}</li>`}</ul></div>
     ${sin.length ? `<h2 class="grupo">Sin horas esta semana</h2><div class="panel"><ul class="lista">${sin.map(tarjeta).join('')}</ul></div>` : ''}
   </div>
   <div class="tabla"><table class="num">
@@ -359,9 +370,9 @@ function vPlanilla(){
   </table></div>
   <div class="acciones">
     <button class="btn sec" onclick="agregarPersona()">Agregar trabajador</button>
-    ${semanaSel===E.semanas.length-1 ? `<button class="btn" onclick="nuevaSemana()">Empezar la semana ${s.numero+1}</button>` : ''}
     <button class="btn sec" onclick="exportarCSV()">Descargar para Excel</button>
     <button class="btn sec" onclick="print()">Imprimir</button>
+    ${semanaSel===E.semanas.length-1 && E.semanas.length>1 && semanaVacia(s) ? `<button class="btn peligro" onclick="borrarSemana()">Borrar la semana ${s.numero}</button>` : ''}
   </div>`);
 }
 function cambiarSemana(d){ semanaSel = Math.min(E.semanas.length-1, Math.max(0, semanaSel+d)); vPlanilla(); }
@@ -393,12 +404,39 @@ function guardarEditor(){
   const n = hoja.querySelector('input[placeholder^="Ej."]'); if (n) borrador.nota = n.value;
   E.semanas[semanaSel].filas[idxEd] = borrador; guardar(); hoja.close(); vPlanilla();
 }
-function nuevaSemana(){
+const semanaVacia = se => se.filas.every(f => f.horas.every(h => !+h));
+function proximaSemana(){
   const u = E.semanas[E.semanas.length-1], ini = new Date(u.fin+'T12:00'); ini.setDate(ini.getDate()+1);
   const fin = new Date(ini); fin.setDate(fin.getDate()+6); const iso = d => d.toISOString().slice(0,10);
-  E.semanas.push({numero: u.numero+1, inicio: iso(ini), fin: iso(fin), titulo: '',
-    filas: u.filas.map(f => ({nombre:f.nombre, horas:[0,0,0,0,0,0,0], tipo:f.tipo, tarifa:f.tarifa, nota:'', rebajo:0}))});
-  semanaSel = E.semanas.length-1; guardar(); vPlanilla();
+  return {u, numero: u.numero+1, inicio: iso(ini), fin: iso(fin)};
+}
+function formSemanaNueva(){
+  const {u, numero, inicio, fin} = proximaSemana();
+  if (semanaVacia(u) && E.semanas.length > 1){
+    hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><h2 id="hoja-titulo" tabindex="-1" autofocus>La semana ${u.numero} está vacía</h2>${btnCerrar()}</div>
+      <p>Ya existe la semana ${u.numero} (del ${fecha(u.inicio)} al ${fecha(u.fin)}) y todavía no tiene horas. Anote ahí antes de empezar otra.</p>
+      <button class="btn ancho" onclick="hoja.close();semanaSel=${E.semanas.length-1};filtro='';ir('planilla')">Ir a la semana ${u.numero}</button></div>`;
+    return hoja.showModal();
+  }
+  const gente = u.filas.map(f => ({n:f.nombre, ok: f.tipo==='fijo' || f.horas.some(h=>+h>0)}));
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>Empezar la semana ${numero}</h2>
+      <p>Del viernes ${fecha(inicio)} al jueves ${fecha(fin)}</p></div>${btnCerrar()}</div>
+    <p>¿Quiénes trabajan esta semana? Vienen marcados los que trabajaron la semana ${u.numero}. Puede agregar más después.</p>
+    <div class="marcas">${gente.map((g,i)=>`<label class="marca-p"><input type="checkbox" value="${i}" ${g.ok?'checked':''}><span>${esc(g.n)}</span></label>`).join('')}</div>
+    <button class="btn ancho" onclick="crearSemana()">Empezar la semana ${numero}</button></div>`;
+  hoja.showModal();
+}
+function crearSemana(){
+  const {u, numero, inicio, fin} = proximaSemana();
+  const elegidos = new Set([...hoja.querySelectorAll('.marcas input:checked')].map(c => +c.value));
+  E.semanas.push({numero, inicio, fin, titulo: '',
+    filas: u.filas.filter((f,i) => elegidos.has(i)).map(f => ({nombre:f.nombre, horas:[0,0,0,0,0,0,0], tipo:f.tipo, tarifa:f.tarifa, nota:'', rebajo:0}))});
+  guardar(); hoja.close(); semanaSel = E.semanas.length-1; filtro = ''; ir('planilla');
+}
+function borrarSemana(){
+  const s = E.semanas[E.semanas.length-1];
+  if (!semanaVacia(s) || !confirm(`¿Borrar la semana ${s.numero}? No tiene horas anotadas.`)) return;
+  E.semanas.pop(); semanaSel = E.semanas.length-1; guardar(); vPlanilla();
 }
 function agregarPersona(){
   hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><h2 id="hoja-titulo" tabindex="-1" autofocus>Agregar trabajador</h2>${btnCerrar()}</div>
@@ -415,7 +453,7 @@ function vPrestamos(){
   app(`<div class="titulo"><h1>Préstamos y adelantos</h1></div>
   <p style="color:var(--tinta2);font-size:var(--t-s);margin-top:4px">Los rebajos que anote en la planilla bajan el saldo solos.</p>
   <div class="acciones"><button class="btn" onclick="formMov()">Anotar préstamo o abono</button></div>
-  <section class="panel"><h2>Quién debe</h2><p class="nota num">${lista.length} personas, en total ${fmt(tot)}</p>
+  <section class="panel"><h2>Quién debe</h2><p class="nota num">${personasTxt(lista.length)}, en total ${fmt(tot)}</p>
     <ul class="lista">${lista.map(([n,v]) => `<li><button class="fila" onclick="formMov('${encodeURIComponent(n)}')"><span class="l1"><span class="nom">${esc(n)}</span><span class="pago debe num">${fmt(v)}</span></span></button></li>`).join('') || '<li class="vacio">Nadie le debe a la finca.</li>'}</ul></section>
   <section class="panel"><h2>Movimientos anotados</h2>
     <ul class="lista">${[...E.movimientos].sort((a,b)=>b.fecha.localeCompare(a.fecha)).map(m => `<li class="fila" style="cursor:default">
@@ -446,7 +484,7 @@ function vAguinaldo(){
   const ps = personas().filter(p=>p.brutoAgui>0).map(p => ({...p, aj: +E.ajusteAguinaldo[p.nombre]||0})).map(p => ({...p, ag: (p.brutoAgui+p.aj)/12}));
   const tot = ps.reduce((a,p)=>a+p.ag,0);
   app(`<div class="titulo"><h1>Aguinaldo ${REGLAS.aguinaldoHasta.slice(0,4)}</h1></div>
-  <section class="sobre"><p>Total a pagar antes del 20 de diciembre</p><div class="monto num">${fmt(tot)}</div><div class="det"><span>${ps.length} personas</span></div></section>
+  <section class="sobre"><p>Total a pagar antes del 20 de diciembre</p><div class="monto num">${fmt(tot)}</div><div class="det"><span>${personasTxt(ps.length)}</span></div></section>
   <section class="panel"><h2>Cómo se calcula</h2><p class="nota">Todo lo que ganó cada persona del 1 de diciembre al 30 de noviembre (con horas extra), dividido entre 12. Quien entró o salió durante el año recibe la parte que le toca. Toque un nombre para sumar días que no estén en el Excel.</p></section>
   <div class="panel"><ul class="lista">${ps.map(p => `<li><button class="fila" onclick="formAjuste('${encodeURIComponent(p.nombre)}')">
     <span class="l1"><span class="nom">${esc(p.nombre)}</span><span class="pago num">${fmt(p.ag)}</span></span>
