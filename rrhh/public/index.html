@@ -101,6 +101,18 @@ body.sin-sesion main{padding:0 16px;max-width:none}
 .instalar svg{flex:none}
 .instalar p{flex:1;font-size:var(--t-s);color:var(--tinta2)}
 /* ===== Piezas ===== */
+.pestanas{display:flex;gap:4px;background:var(--hoja);border:1px solid var(--linea);border-radius:14px;padding:4px;margin:12px 0 4px}
+.pestanas button{flex:1;min-height:44px;border:0;border-radius:10px;background:none;font-weight:600;color:var(--tinta2);cursor:pointer}
+.pestanas button[aria-selected="true"]{background:var(--corona);color:var(--btn-tinta);font-weight:800}
+.segmentos{display:flex;gap:6px;margin-top:2px}
+.segmentos button{flex:1;min-height:48px;border-radius:12px;border:1px solid var(--linea);background:var(--fondo);font-weight:600;cursor:pointer}
+.segmentos button[aria-checked="true"]{background:var(--corona-suave);border:2px solid var(--corona);color:var(--corona);font-weight:800}
+.calidad{display:flex;height:12px;border-radius:6px;overflow:hidden;margin:4px 16px 0;gap:2px}
+.cal-primera{background:var(--corona)}.cal-segunda{background:var(--pulpa)}.cal-rechazo{background:var(--suelo)}
+.leyenda{display:flex;flex-wrap:wrap;gap:4px 16px;padding:8px 16px 16px;font-size:var(--t-s);color:var(--tinta2)}
+.leyenda span{display:inline-flex;align-items:center;gap:6px}
+.leyenda i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.marcas.una{grid-template-columns:1fr}
 .vista-comp{width:100%;border-radius:12px;border:1px solid var(--linea);background:#fff;min-height:200px}
 .hecho{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--corona);color:var(--btn-tinta);font-size:15px;vertical-align:middle}
 .comprobantes{max-height:62vh;overflow-y:auto;border:1px solid var(--linea);border-radius:12px}
@@ -313,9 +325,8 @@ async function refrescar(){
   catch(e){ if (e.status === 401) salir(e.message); else if (e.status === 0){ conexion = 'sin-senal'; pintarConexion(); } }
 }
 function reemplazarEstado(nuevo, version){
-  const igual = JSON.stringify(nuevo.semanas) === JSON.stringify(E && E.semanas) && JSON.stringify(nuevo.movimientos) === JSON.stringify(E && E.movimientos)
-    && JSON.stringify(nuevo.vacTomadas) === JSON.stringify(E && E.vacTomadas) && JSON.stringify(nuevo.ajusteAguinaldo) === JSON.stringify(E && E.ajusteAguinaldo)
-    && JSON.stringify(nuevo.telefonos) === JSON.stringify(E && E.telefonos) && JSON.stringify(nuevo.ajustes) === JSON.stringify(E && E.ajustes);
+  const CLAVES = ['semanas','movimientos','vacTomadas','ajusteAguinaldo','ajustes','telefonos','lotes','cosechas','ventas'];
+  const igual = !!E && CLAVES.every(k => JSON.stringify(nuevo[k]) === JSON.stringify(E[k]));
   E = nuevo; VERSION = version; guardarLocal();
   if (!igual && typeof VISTAS !== 'undefined' && !hoja.open && document.body.classList.contains('con-sesion')) VISTAS[actual]();
 }
@@ -387,6 +398,7 @@ const ICON = {
   mas:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   izq:'<path d="M15 5l-7 7 7 7"/>', der:'<path d="M9 5l7 7-7 7"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>',
   siembra:'<path d="M12 21v-9"/><path d="M12 12c0-4 3-7 8-7 0 5-3 7-8 7z"/><path d="M12 15c0-3-2.5-5-7-5 0 4 2.5 5 7 5z"/><path d="M5 21h14"/>',
+  cosecha:'<path d="M4 9h16l-1.5 11h-13z"/><path d="M8 9l2-5M16 9l-2-5"/><path d="M9 13v3M12 13v3M15 13v3"/>',
   usuarios:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.5"/>',
   instalar:'<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/>',
   salir:'<path d="M10 4H5v16h5"/><path d="M15 8l4 4-4 4M19 12H9"/>'
@@ -398,12 +410,12 @@ const MARCA_GRANDE = `<div class="marca marca-grande">${PINA.replace(/width="34"
 
 // ===== Navegación =====
 const SECCIONES = [
-  ['inicio','Inicio'], ['planilla','Planilla'], ['siembra','Siembra'], ['prestamos','Préstamos'], ['aguinaldo','Aguinaldo'],
+  ['inicio','Inicio'], ['planilla','Planilla'], ['siembra','Siembra'], ['cosecha','Cosecha'], ['prestamos','Préstamos'], ['aguinaldo','Aguinaldo'],
   ['vacaciones','Vacaciones'], ['personas','Trabajadores'], ['usuarios','Usuarios'], ['respaldo','Respaldo']
 ];
 const POR_ROL = {
-  admin: {secciones: SECCIONES.map(s=>s[0]), cel: ['inicio','planilla','siembra','prestamos'], inicio: 'inicio'},
-  encargado: {secciones: ['planilla','siembra','personas'], cel: ['planilla','siembra','personas'], inicio: 'planilla'}
+  admin: {secciones: SECCIONES.map(s=>s[0]), cel: ['inicio','planilla','siembra','cosecha'], inicio: 'inicio'},
+  encargado: {secciones: ['planilla','siembra','cosecha','personas'], cel: ['planilla','siembra','cosecha','personas'], inicio: 'planilla'}
 };
 const miRol = () => POR_ROL[rol()] || POR_ROL.encargado;
 let actual = 'inicio', semanaSel = 0, filtro = '';
@@ -689,7 +701,7 @@ function vRespaldo(){
     <div style="padding:0 16px 16px"><button class="btn peligro ancho" onclick="if(confirm('¿Reemplazar todos los datos del servidor con los de este teléfono?')){cambiar({t:'todo',estado:unirAlias(leerJSON(VIEJO))});semanaSel=E.semanas.length-1;ir('inicio')}">Subir los datos de este teléfono</button></div></section>` : ''}`);
 }
 function bajar(nombre, contenido, tipo){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([contenido],{type:tipo})); a.download = nombre; a.click(); }
-function exportar(){ const {semanas, movimientos, vacTomadas, ajusteAguinaldo, ajustes, telefonos} = E; bajar('copia-planilla-gemelas-'+new Date().toISOString().slice(0,10)+'.json', JSON.stringify({semanas, movimientos, vacTomadas, ajusteAguinaldo, ajustes, telefonos}), 'application/json'); }
+function exportar(){ const {semanas, movimientos, vacTomadas, ajusteAguinaldo, ajustes, telefonos, lotes, cosechas, ventas} = E; bajar('copia-planilla-gemelas-'+new Date().toISOString().slice(0,10)+'.json', JSON.stringify({semanas, movimientos, vacTomadas, ajusteAguinaldo, ajustes, telefonos, lotes, cosechas, ventas}), 'application/json'); }
 function importar(f){ if(!f) return; const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if(!d.semanas) throw 0; if(!confirm('¿Reemplazar todos los datos con los de esta copia?')) return; cambiar({t:'todo', estado:unirAlias(d)}); semanaSel = E.semanas.length-1; ir('inicio'); } catch(e){ alert('Ese archivo no es una copia de esta planilla.'); } }; r.readAsText(f); }
 function exportarCSV(){
   const s = E.semanas[semanaSel], l = [['Trabajador',...DIAS_L,'Horas','Tarifa','Hijos sembrados','Pago siembra','Bruto','Rebajo préstamo','Vales','A pagar','Nota'].join(';')];
@@ -775,6 +787,188 @@ async function importarSiembra(){
   }
   cambiar({t:'ajuste', clave:'siembraImportada', valor:true});
   alert(`Listo: se agregó la siembra de ${n} registros.`); vSiembra();
+}
+
+// ===== Cosecha, ventas y lotes =====
+const UNID = {cajas: ['caja','cajas'], frutas: ['fruta','frutas'], kg: ['kilo','kilos']};
+const CALID = {primera: 'Primera', segunda: 'Segunda', rechazo: 'Rechazo'};
+const cant = (n, u) => `${(Math.round(n*10)/10).toLocaleString('es-CR')} ${UNID[u][n === 1 ? 0 : 1]}`;
+const nuevoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const hoyISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const lotes = () => (E.lotes || []);
+const nomLote = id => { const l = lotes().find(x => x.id === id); return l ? l.nombre + (l.sector ? ` (${l.sector})` : '') : 'Sin lote'; };
+const enSemana = (fechaIso, s) => fechaIso >= s.inicio && fechaIso <= s.fin;
+const porUnidad = regs => regs.reduce((a, r) => (a[r.unidad] = (a[r.unidad]||0) + r.cantidad, a), {});
+const textoUnidades = m => Object.entries(m).map(([u, n]) => cant(n, u)).join(', ') || 'Nada';
+const totalVenta = v => v.cantidad * v.precio;
+let pestCosecha = 'cosecha';
+function pestanas(){
+  const ps = rol() === 'admin' ? [['cosecha','Cosecha'],['ventas','Ventas'],['lotes','Lotes']] : [['cosecha','Cosecha']];
+  if (ps.length < 2) return '';
+  return `<div class="pestanas" role="tablist">${ps.map(([k,t]) => `<button role="tab" aria-selected="${k===pestCosecha}" onclick="pestCosecha='${k}';vCosecha()">${t}</button>`).join('')}</div>`;
+}
+function vCosecha(){
+  if (rol() !== 'admin') pestCosecha = 'cosecha';
+  semanaSel = Math.max(0, Math.min(semanaSel, E.semanas.length-1));
+  ({cosecha: vCosechaReg, ventas: vVentas, lotes: vLotes})[pestCosecha]();
+}
+function vCosechaReg(){
+  const s = E.semanas[semanaSel], regs = (E.cosechas||[]).filter(c => enSemana(c.fecha, s)).sort((a,b) => b.fecha.localeCompare(a.fecha));
+  const tot = porUnidad(regs), uP = ['cajas','kg','frutas'].find(u => tot[u]), principal = uP ? [uP, tot[uP]] : null;
+  const calidad = CALIDADES_ORDEN.map(k => [k, regs.filter(r => r.calidad === k).reduce((a,r) => a + r.cantidad, 0)]);
+  const sumaCal = calidad.reduce((a,[,n]) => a+n, 0) || 1;
+  const porLote = {}; regs.forEach(r => { (porLote[r.lote] ||= []).push(r); });
+  app(`<div class="titulo"><h1>Cosecha</h1><button class="btn chico" onclick="formCosecha()">+ Anotar cosecha</button></div>
+  ${pestanas()}${selectorSemana('vCosecha')}
+  ${!lotes().length ? `<section class="panel"><h2>Primero agregue sus lotes</h2><p class="nota">${rol()==='admin' ? 'Cree los lotes de la finca (por ejemplo "Lote 2", sector Cacique) para poder anotar la cosecha de cada uno.' : 'El administrador todavía no ha creado los lotes de la finca.'}</p>
+    ${rol()==='admin' ? `<div style="padding:0 16px 16px"><button class="btn ancho" onclick="pestCosecha='lotes';vCosecha();formLote()">Agregar el primer lote</button></div>` : ''}</section>` : `
+  <section class="panel cifra-siembra">
+    <p class="grande num">${principal ? (Math.round(principal[1]*10)/10).toLocaleString('es-CR') : 0}</p><p class="rotulo">${principal ? UNID[principal[0]][1] : 'cajas'} ${principal && principal[0]==='kg' ? 'cosechados' : 'cosechadas'} esta semana${Object.keys(tot).length > 1 ? `, además de ${textoUnidades(Object.fromEntries(Object.entries(tot).filter(([u]) => u !== principal[0])))}` : ''}</p>
+    ${regs.length ? `<div class="calidad" aria-label="Calidad">${calidad.map(([k,n]) => n ? `<i class="cal-${k}" style="flex:${n}"></i>` : '').join('')}</div>
+    <p class="leyenda">${calidad.map(([k,n]) => `<span><i class="cal-${k}"></i>${CALID[k]} ${Math.round(n/sumaCal*100)}%</span>`).join('')}</p>` : ''}
+  </section>
+  <h2 class="grupo">Por lote</h2>
+  <div class="panel"><ul class="lista">${Object.entries(porLote).map(([id, rs]) => `<li class="fila" style="cursor:default"><span class="l1"><span class="nom">${esc(nomLote(id))}</span><span class="num" style="font-weight:800">${esc(textoUnidades(porUnidad(rs)))}</span></span></li>`).join('') || '<li class="vacio">Todavía no se ha anotado cosecha esta semana.</li>'}</ul></div>
+  <h2 class="grupo">Lo anotado</h2>
+  <div class="panel"><ul class="lista">${regs.map(r => `<li><button class="fila" onclick="formCosecha('${r.id}')">
+    <span class="l1"><span class="nom" style="font-size:var(--t-m)">${esc(nomLote(r.lote))}</span><span class="pago num" style="font-size:var(--t-m)">${cant(r.cantidad, r.unidad)}</span></span>
+    <span class="l2"><span>${fecha(r.fecha)}, ${CALID[r.calidad].toLowerCase()}${r.nota ? '. ' + esc(r.nota) : ''}</span></span></button></li>`).join('') || '<li class="vacio">Nada anotado.</li>'}</ul></div>`}`);
+}
+const CALIDADES_ORDEN = ['primera','segunda','rechazo'];
+function segmentos(id, opciones, valor){
+  return `<div class="segmentos" id="${id}" role="radiogroup">${opciones.map(([k,t]) => `<button type="button" role="radio" aria-checked="${k===valor}" data-v="${k}" onclick="this.parentNode.querySelectorAll('button').forEach(b=>b.setAttribute('aria-checked',b===this));this.parentNode.dataset.v='${k}';(window.alCambiarSeg||(()=>{}))()">${t}</button>`).join('')}</div>`;
+}
+const valorSeg = id => { const el = $(id); return el.dataset.v || el.querySelector('[aria-checked="true"]').dataset.v; };
+function formCosecha(id){
+  if (!lotes().length) return alert('Primero hay que crear los lotes.');
+  const c = (E.cosechas||[]).find(x => x.id === id) || {fecha: hoyISO(), lote: (lotes().find(l => l.activo) || lotes()[0]).id, unidad: ultimaUnidad('cosechas'), calidad: 'primera'};
+  window.alCambiarSeg = null;
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><h2 id="hoja-titulo" tabindex="-1" autofocus>${id ? 'Cambiar cosecha' : 'Anotar cosecha'}</h2>${btnCerrar()}</div>
+    <div class="dos"><label class="campo">Fecha<input id="co-f" type="date" value="${c.fecha}"></label>
+    <label class="campo">Lote<select id="co-l">${lotes().filter(l => l.activo || l.id === c.lote).map(l => `<option value="${l.id}" ${l.id===c.lote?'selected':''}>${esc(nomLote(l.id))}</option>`).join('')}</select></label></div>
+    <label class="campo">Cantidad<input id="co-c" class="num grande-input" inputmode="decimal" value="${c.cantidad || ''}" placeholder="0"></label>
+    <div class="campo">Unidad ${segmentos('co-u', [['cajas','Cajas'],['frutas','Frutas'],['kg','Kilos']], c.unidad)}</div>
+    <div class="campo">Calidad ${segmentos('co-q', [['primera','Primera'],['segunda','Segunda'],['rechazo','Rechazo']], c.calidad)}</div>
+    <label class="campo">Nota<input id="co-n" value="${esc(c.nota||'')}" placeholder="Opcional"></label>
+    <p class="error-txt" id="co-err"></p>
+    <button class="btn ancho" onclick="guardarCosecha('${id||''}')">Guardar cosecha</button>
+    ${id ? `<button class="btn peligro ancho" onclick="if(confirm('¿Borrar esta cosecha?')){cambiar({t:'borrarCosecha',id:'${id}'});hoja.close();vCosecha()}">Borrar</button>` : ''}</div>`;
+  hoja.showModal();
+}
+const ultimaUnidad = k => { const l = (E[k]||[]).slice(-1)[0]; return l ? l.unidad : 'cajas'; };
+function guardarCosecha(id){
+  const cantidad = num($('co-c').value);
+  if (!(cantidad > 0)) return $('co-err').textContent = 'Escriba la cantidad.';
+  if (!$('co-f').value) return $('co-err').textContent = 'Elija la fecha.';
+  cambiar({t:'cosecha', cosecha:{id: id || nuevoId(), fecha: $('co-f').value, lote: $('co-l').value, cantidad, unidad: valorSeg('co-u'), calidad: valorSeg('co-q'), nota: $('co-n').value}});
+  ir_semana_de($('co-f').value); hoja.close(); vCosecha();
+}
+// Si se anota algo de otra semana, mostrar esa semana
+function ir_semana_de(f){ const i = E.semanas.findIndex(s => enSemana(f, s)); if (i >= 0) semanaSel = i; }
+
+function vVentas(){
+  const s = E.semanas[semanaSel], vs = (E.ventas||[]).filter(v => enSemana(v.fecha, s)).sort((a,b) => b.fecha.localeCompare(a.fecha));
+  const total = vs.reduce((a,v) => a + totalVenta(v), 0), cobrado = vs.filter(v => v.pagada).reduce((a,v) => a + totalVenta(v), 0);
+  const pend = (E.ventas||[]).filter(v => !v.pagada), porCliente = {};
+  pend.forEach(v => { porCliente[v.cliente] = (porCliente[v.cliente]||0) + totalVenta(v); });
+  const totPend = pend.reduce((a,v) => a + totalVenta(v), 0);
+  app(`<div class="titulo"><h1>Cosecha</h1><button class="btn chico" onclick="formVenta()">+ Anotar venta</button></div>
+  ${pestanas()}${selectorSemana('vCosecha')}
+  <section class="panel cifra-siembra">
+    <p class="grande num">${fmt(total)}</p><p class="rotulo">vendido esta semana${vs.length ? `: ${esc(textoUnidades(porUnidad(vs)))}` : ''}</p>
+    <dl class="datos num"><dt>Ya cobrado</dt><dd>${fmt(cobrado)}</dd><dt>Le deben de esta semana</dt><dd class="${total-cobrado>0?'debe':''}">${fmt(total - cobrado)}</dd></dl></section>
+  <h2 class="grupo">Quién le debe (todas las semanas): ${fmt(totPend)}</h2>
+  <div class="panel"><ul class="lista">${Object.entries(porCliente).sort((a,b) => b[1]-a[1]).map(([c, m]) => `<li><button class="fila" onclick="cobrosCliente('${encodeURIComponent(c)}')">
+    <span class="l1"><span class="nom">${esc(c)}</span><span class="pago debe num">${fmt(m)}</span></span>
+    <span class="l2"><span>${pend.filter(v => v.cliente === c).length} ventas sin cobrar</span><span>Marcar cobro</span></span></button></li>`).join('') || '<li class="vacio">Nadie le debe. Todo está cobrado.</li>'}</ul></div>
+  <h2 class="grupo">Ventas de esta semana</h2>
+  <div class="panel"><ul class="lista">${vs.map(v => `<li><button class="fila" onclick="formVenta('${v.id}')">
+    <span class="l1"><span class="nom" style="font-size:var(--t-m)">${esc(v.cliente)}</span><span class="pago num" style="font-size:var(--t-m)">${fmt(totalVenta(v))}</span></span>
+    <span class="l2 num"><span>${fecha(v.fecha)}: ${cant(v.cantidad, v.unidad)} a ${fmt2(v.precio)}${v.lote ? `, ${esc(nomLote(v.lote))}` : ''}</span><span class="${v.pagada ? '' : 'debe'}">${v.pagada ? 'Cobrada' : 'Por cobrar'}</span></span></button></li>`).join('') || '<li class="vacio">No hay ventas anotadas esta semana.</li>'}</ul></div>`);
+}
+function formVenta(id){
+  const v = (E.ventas||[]).find(x => x.id === id) || {fecha: hoyISO(), unidad: ultimaUnidad('ventas'), lote: '', pagada: false};
+  const clientes = [...new Set((E.ventas||[]).map(x => x.cliente))].sort((a,b) => a.localeCompare(b,'es'));
+  window.alCambiarSeg = calcVenta;
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><h2 id="hoja-titulo" tabindex="-1" autofocus>${id ? 'Cambiar venta' : 'Anotar venta'}</h2>${btnCerrar()}</div>
+    <label class="campo">Cliente<input id="ve-c" list="ve-clientes" value="${esc(v.cliente||'')}" placeholder="Ej. Exportadora del Norte" autocomplete="off" onchange="sugerirPrecio(this.value)"></label>
+    <datalist id="ve-clientes">${clientes.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    <div class="dos"><label class="campo">Fecha<input id="ve-f" type="date" value="${v.fecha}"></label>
+    <label class="campo">Lote<select id="ve-l"><option value="">Sin lote</option>${lotes().map(l => `<option value="${l.id}" ${l.id===v.lote?'selected':''}>${esc(nomLote(l.id))}</option>`).join('')}</select></label></div>
+    <div class="campo">Unidad ${segmentos('ve-u', [['cajas','Cajas'],['frutas','Frutas'],['kg','Kilos']], v.unidad)}</div>
+    <div class="dos"><label class="campo">Cantidad<input id="ve-q" class="num" inputmode="decimal" value="${v.cantidad||''}" placeholder="0" oninput="calcVenta()"></label>
+    <label class="campo">Precio por unidad<input id="ve-p" class="num" inputmode="decimal" value="${v.precio||''}" placeholder="₡" oninput="calcVenta()"></label></div>
+    <label class="marca-p"><input type="checkbox" id="ve-pg" ${v.pagada?'checked':''}><span>Ya me pagaron</span></label>
+    <div class="total-hoja num"><span>Total de la venta</span><b id="ve-t">₡0</b></div>
+    <p class="error-txt" id="ve-err"></p>
+    <button class="btn ancho" onclick="guardarVenta('${id||''}')">Guardar venta</button>
+    ${id ? `<button class="btn peligro ancho" onclick="if(confirm('¿Borrar esta venta?')){cambiar({t:'borrarVenta',id:'${id}'});hoja.close();vCosecha()}">Borrar</button>` : ''}</div>`;
+  hoja.showModal(); calcVenta();
+}
+// Al elegir un cliente conocido, sugiere el último precio que se le cobró
+function sugerirPrecio(c){
+  if ($('ve-p').value) return;
+  const u = (E.ventas||[]).filter(x => x.cliente === c.trim()).slice(-1)[0];
+  if (u){ $('ve-p').value = u.precio; calcVenta(); }
+}
+function calcVenta(){ const t = $('ve-t'); if (t) t.textContent = fmt(num($('ve-q').value) * num($('ve-p').value)); }
+function guardarVenta(id){
+  const cliente = $('ve-c').value.trim(), cantidad = num($('ve-q').value), precio = num($('ve-p').value);
+  if (!cliente) return $('ve-err').textContent = 'Escriba el cliente.';
+  if (!(cantidad > 0)) return $('ve-err').textContent = 'Escriba la cantidad.';
+  const previa = (E.ventas||[]).find(x => x.id === id), pagada = $('ve-pg').checked;
+  cambiar({t:'venta', venta:{id: id || nuevoId(), fecha: $('ve-f').value, cliente, lote: $('ve-l').value, cantidad, unidad: valorSeg('ve-u'), precio,
+    pagada, fechaPago: pagada ? ((previa && previa.fechaPago) || hoyISO()) : '', nota: previa ? previa.nota : ''}});
+  ir_semana_de($('ve-f').value); hoja.close(); vCosecha();
+}
+function cobrosCliente(cod){
+  const c = decodeURIComponent(cod), pend = (E.ventas||[]).filter(v => v.cliente === c && !v.pagada).sort((a,b) => a.fecha.localeCompare(b.fecha));
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>${esc(c)}</h2><p>Ventas sin cobrar: ${fmt(pend.reduce((a,v) => a + totalVenta(v), 0))}</p></div>${btnCerrar()}</div>
+    <p class="nota-hoja">Marque las ventas que ya le pagaron.</p>
+    <div class="marcas una">${pend.map(v => `<label class="marca-p"><input type="checkbox" value="${v.id}"><span class="num">${fecha(v.fecha)}: ${cant(v.cantidad, v.unidad)}, ${fmt(totalVenta(v))}</span></label>`).join('')}</div>
+    <button class="btn ancho" onclick="marcarCobradas()">Marcar como cobradas</button></div>`;
+  hoja.showModal();
+}
+function marcarCobradas(){
+  const ids = [...hoja.querySelectorAll('.marcas input:checked')].map(x => x.value);
+  if (!ids.length) return alert('Marque al menos una venta.');
+  ids.forEach(id => { const v = E.ventas.find(x => x.id === id); cambiar({t:'venta', venta:{...v, pagada: true, fechaPago: hoyISO()}}); });
+  hoja.close(); vCosecha();
+}
+
+function vLotes(){
+  const anioActual = E.semanas[E.semanas.length-1].fin.slice(0,4);
+  const datos = lotes().map(l => {
+    const cs = (E.cosechas||[]).filter(c => c.lote === l.id), vs = (E.ventas||[]).filter(v => v.lote === l.id);
+    return {l, cosecha: porUnidad(cs), ingreso: vs.reduce((a,v) => a + totalVenta(v), 0)};
+  });
+  const sinLote = (E.ventas||[]).filter(v => !v.lote).reduce((a,v) => a + totalVenta(v), 0);
+  app(`<div class="titulo"><h1>Cosecha</h1><button class="btn chico" onclick="formLote()">+ Agregar lote</button></div>
+  ${pestanas()}
+  <p style="color:var(--tinta2);font-size:var(--t-s);margin:12px 4px 0">Todo lo cosechado y vendido en cada lote, desde que se empezó a anotar.</p>
+  <div class="panel" style="margin-top:12px"><ul class="lista">${datos.map(({l, cosecha, ingreso}) => `<li><button class="fila" onclick="formLote('${l.id}')">
+    <span class="l1"><span class="nom">${esc(l.nombre)}${l.activo ? '' : ' <span class="etq">inactivo</span>'}</span><span class="pago num">${fmt(ingreso)}</span></span>
+    <span class="l2 num"><span>${[l.sector, l.hectareas ? l.hectareas.toLocaleString('es-CR') + ' ha' : '', l.variedad].filter(Boolean).map(esc).join(', ') || 'Sin detalles'}</span></span>
+    <span class="l2 num"><span>Cosechado: ${esc(textoUnidades(cosecha))}</span>${l.hectareas && ingreso ? `<span>${fmt(ingreso / l.hectareas)} por ha</span>` : ''}</span></button></li>`).join('') || '<li class="vacio">Todavía no hay lotes. Toque "Agregar lote".</li>'}</ul></div>
+  ${sinLote ? `<p class="nota-hoja" style="margin:0 4px">Ventas sin lote asignado: ${fmt(sinLote)}.</p>` : ''}`);
+}
+function formLote(id){
+  const l = lotes().find(x => x.id === id) || {activo: true};
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><h2 id="hoja-titulo" tabindex="-1" autofocus>${id ? esc(l.nombre) : 'Agregar lote'}</h2>${btnCerrar()}</div>
+    <div class="dos"><label class="campo">Nombre<input id="lo-n" value="${esc(l.nombre||'')}" placeholder="Ej. Lote 2" maxlength="40"></label>
+    <label class="campo">Sector<input id="lo-s" value="${esc(l.sector||'')}" placeholder="Ej. Cacique" maxlength="40"></label></div>
+    <div class="dos"><label class="campo">Hectáreas<input id="lo-h" class="num" inputmode="decimal" value="${l.hectareas||''}" placeholder="0"></label>
+    <label class="campo">Variedad<input id="lo-v" value="${esc(l.variedad||'')}" placeholder="Ej. MD-2" maxlength="40"></label></div>
+    <label class="campo">Fecha de siembra<input id="lo-f" type="date" value="${l.siembra||''}"></label>
+    ${id ? `<label class="marca-p"><input type="checkbox" id="lo-a" ${l.activo?'checked':''}><span>Lote activo (aparece al anotar cosecha)</span></label>` : ''}
+    <p class="error-txt" id="lo-err"></p>
+    <button class="btn ancho" onclick="guardarLote('${id||''}')">Guardar lote</button></div>`;
+  hoja.showModal();
+}
+function guardarLote(id){
+  const nombre = $('lo-n').value.trim(); if (!nombre) return $('lo-err').textContent = 'Escriba el nombre del lote.';
+  cambiar({t:'lote', lote:{id: id || nuevoId(), nombre, sector: $('lo-s').value, hectareas: num($('lo-h').value), variedad: $('lo-v').value, siembra: $('lo-f').value, activo: id ? $('lo-a').checked : true}});
+  hoja.close(); vCosecha();
 }
 
 // ===== Comprobantes de pago por WhatsApp =====
@@ -1041,7 +1235,7 @@ async function arrancar(){
   }
 }
 
-const VISTAS = {inicio:vInicio, planilla:vPlanilla, siembra:vSiembra, prestamos:vPrestamos, aguinaldo:vAguinaldo, vacaciones:vVacaciones, personas:vPersonas, usuarios:vUsuarios, respaldo:vRespaldo};
+const VISTAS = {inicio:vInicio, planilla:vPlanilla, siembra:vSiembra, cosecha:vCosecha, prestamos:vPrestamos, aguinaldo:vAguinaldo, vacaciones:vVacaciones, personas:vPersonas, usuarios:vUsuarios, respaldo:vRespaldo};
 arrancar();
 </script>
 </body>
