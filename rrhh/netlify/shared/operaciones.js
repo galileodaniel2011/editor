@@ -37,6 +37,12 @@
     tipo: x.tipo === 'aplicacion' ? 'aplicacion' : 'labor', labor: texto(x.labor, 40), insumo: texto(x.insumo, 40),
     cantidad: Math.max(0, Math.min(1e7, num(x.cantidad))), area: Math.max(0, Math.min(10000, num(x.area))),
     metodo: texto(x.metodo, 40), motivo: texto(x.motivo, 100), responsable: texto(x.responsable, 60), nota: texto(x.nota, 200) });
+  const limpiarCiclo = x => ({ id: texto(x.id, 40), lote: texto(x.lote, 40), tipo: x.tipo === 'soca' ? 'soca' : 'planta',
+    inicio: fechaValida(x.inicio), plantas: Math.max(0, Math.min(1e7, Math.round(num(x.plantas)))),
+    induccion: fechaValida(x.induccion), metodo: texto(x.metodo, 80),
+    diasACosecha: Math.max(60, Math.min(300, Math.round(num(x.diasACosecha)) || 150)),
+    frutasPorCaja: Math.max(1, Math.min(30, Math.round(num(x.frutasPorCaja)) || 8)),
+    cerrado: !!x.cerrado, fechaCierre: fechaValida(x.fechaCierre), nota: texto(x.nota, 200) });
   // Agrega o reemplaza un registro por id
   const guardarEn = (lista, reg) => { if (!reg.id) return false; const i = lista.findIndex(x => x.id === reg.id); if (i >= 0) lista[i] = reg; else lista.push(reg); return true; };
   const tarifaValida = v => { const n = num(v); return n > 0 && n < 1000 ? n : 4.5; };
@@ -45,14 +51,14 @@
   const PERMISOS = {
     admin: ['fila', 'semanaNueva', 'borrarSemana', 'mov', 'borrarMov', 'mapa', 'todo', 'tarifaHijo', 'ajuste', 'telefono',
             'lote', 'cosecha', 'borrarCosecha', 'venta', 'borrarVenta',
-            'insumo', 'compra', 'borrarCompra', 'bitacora', 'borrarBitacora'],
-    encargado: ['fila', 'semanaNueva', 'borrarSemana', 'cosecha', 'borrarCosecha', 'bitacora', 'borrarBitacora']
+            'insumo', 'compra', 'borrarCompra', 'bitacora', 'borrarBitacora', 'ciclo', 'borrarCiclo'],
+    encargado: ['fila', 'semanaNueva', 'borrarSemana', 'cosecha', 'borrarCosecha', 'bitacora', 'borrarBitacora', 'ciclo']
   };
   function permitido(op, rol) { return !!(PERMISOS[rol] && PERMISOS[rol].includes(op && op.t)); }
 
   // Aplica un cambio sobre el estado. Devuelve true si cambió algo.
   function aplicarOp(E, op) {
-    E.movimientos ||= []; E.vacTomadas ||= {}; E.ajusteAguinaldo ||= {}; E.ajustes ||= {}; E.telefonos ||= {}; E.lotes ||= []; E.cosechas ||= []; E.ventas ||= []; E.insumos ||= []; E.compras ||= []; E.bitacora ||= [];
+    E.movimientos ||= []; E.vacTomadas ||= {}; E.ajusteAguinaldo ||= {}; E.ajustes ||= {}; E.telefonos ||= {}; E.lotes ||= []; E.cosechas ||= []; E.ventas ||= []; E.insumos ||= []; E.compras ||= []; E.bitacora ||= []; E.ciclos ||= [];
     switch (op.t) {
       case 'fila': {
         const s = E.semanas.find(x => x.numero === op.semana); if (!s) return false;
@@ -128,6 +134,12 @@
         return guardarEn(E.bitacora, x);
       }
       case 'borrarBitacora': { const n = E.bitacora.length; E.bitacora = E.bitacora.filter(x => x.id !== op.id); return n !== E.bitacora.length; }
+      case 'ciclo': {
+        const x = limpiarCiclo(op.ciclo || {}); if (!x.lote || !x.inicio) return false;
+        if (x.induccion && x.induccion < x.inicio) return false;
+        return guardarEn(E.ciclos, x);
+      }
+      case 'borrarCiclo': { const n = E.ciclos.length; E.ciclos = E.ciclos.filter(x => x.id !== op.id); return n !== E.ciclos.length; }
       case 'telefono': {
         const nombre = String(op.nombre || '').slice(0, 60), tel = String(op.valor || '').replace(/[^\d+]/g, '').slice(0, 16);
         if (!nombre) return false;
@@ -149,6 +161,7 @@
         E.insumos = (d.insumos || []).map(limpiarInsumo).filter(x => x.id && x.nombre);
         E.compras = (d.compras || []).map(limpiarCompra).filter(x => x.id && x.fecha);
         E.bitacora = (d.bitacora || []).map(limpiarBitacora).filter(x => x.id && x.fecha);
+        E.ciclos = (d.ciclos || []).map(limpiarCiclo).filter(x => x.id && x.inicio);
         E.movimientos = []; (d.movimientos || []).forEach(m => aplicarOp(E, { t: 'mov', mov: m }));
         E.vacTomadas = { ...(d.vacTomadas || {}) }; E.ajusteAguinaldo = { ...(d.ajusteAguinaldo || {}) };
         return true;

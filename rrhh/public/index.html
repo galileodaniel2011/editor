@@ -101,6 +101,9 @@ body.sin-sesion main{padding:0 16px;max-width:none}
 .instalar svg{flex:none}
 .instalar p{flex:1;font-size:var(--t-s);color:var(--tinta2)}
 /* ===== Piezas ===== */
+.etq.etq-inducir,.etq.etq-atrasada{background:var(--suelo-suave);color:var(--suelo)}
+.etq.etq-cosecha{background:var(--pulpa-suave);color:var(--sobre-tinta)}
+.etq.etq-cerrado{background:var(--fondo);color:var(--tinta2)}
 .aviso.ok i{background:var(--corona)}
 .caja{border:1px solid var(--linea);border-radius:12px;overflow:hidden}
 dl.caja{margin:0}
@@ -331,7 +334,7 @@ async function refrescar(){
   catch(e){ if (e.status === 401) salir(e.message); else if (e.status === 0){ conexion = 'sin-senal'; pintarConexion(); } }
 }
 function reemplazarEstado(nuevo, version){
-  const CLAVES = ['semanas','movimientos','vacTomadas','ajusteAguinaldo','ajustes','telefonos','lotes','cosechas','ventas','insumos','compras','bitacora'];
+  const CLAVES = ['semanas','movimientos','vacTomadas','ajusteAguinaldo','ajustes','telefonos','lotes','cosechas','ventas','insumos','compras','bitacora','ciclos'];
   const igual = !!E && CLAVES.every(k => JSON.stringify(nuevo[k]) === JSON.stringify(E[k]));
   E = nuevo; VERSION = version; guardarLocal();
   if (!igual && typeof VISTAS !== 'undefined' && !hoja.open && document.body.classList.contains('con-sesion')) VISTAS[actual]();
@@ -407,6 +410,7 @@ const ICON = {
   siembra:'<path d="M12 21v-9"/><path d="M12 12c0-4 3-7 8-7 0 5-3 7-8 7z"/><path d="M12 15c0-3-2.5-5-7-5 0 4 2.5 5 7 5z"/><path d="M5 21h14"/>',
   cosecha:'<path d="M4 9h16l-1.5 11h-13z"/><path d="M8 9l2-5M16 9l-2-5"/><path d="M9 13v3M12 13v3M15 13v3"/>',
   organico:'<path d="M5 19c0-8 6-14 15-14 0 9-6 15-14 15"/><path d="M5 19c3-4 6-7 10-9"/>',
+  lotes:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/><path d="M7 13h3M7 17h3M14 13h3"/>',
   usuarios:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.5"/>',
   instalar:'<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/>',
   salir:'<path d="M10 4H5v16h5"/><path d="M15 8l4 4-4 4M19 12H9"/>'
@@ -418,12 +422,12 @@ const MARCA_GRANDE = `<div class="marca marca-grande">${PINA.replace(/width="34"
 
 // ===== Navegación =====
 const SECCIONES = [
-  ['inicio','Inicio'], ['planilla','Planilla'], ['siembra','Siembra'], ['cosecha','Cosecha'], ['organico','Orgánico'], ['prestamos','Préstamos'], ['aguinaldo','Aguinaldo'],
+  ['inicio','Inicio'], ['planilla','Planilla'], ['siembra','Siembra'], ['cosecha','Cosecha'], ['lotes','Lotes'], ['organico','Orgánico'], ['prestamos','Préstamos'], ['aguinaldo','Aguinaldo'],
   ['vacaciones','Vacaciones'], ['personas','Trabajadores'], ['usuarios','Usuarios'], ['respaldo','Excel y respaldo']
 ];
 const POR_ROL = {
   admin: {secciones: SECCIONES.map(s=>s[0]), cel: ['inicio','planilla','siembra','cosecha'], inicio: 'inicio'},
-  encargado: {secciones: ['planilla','siembra','cosecha','organico','personas'], cel: ['planilla','siembra','cosecha','organico'], inicio: 'planilla'}
+  encargado: {secciones: ['planilla','siembra','cosecha','lotes','organico','personas'], cel: ['planilla','siembra','cosecha','organico'], inicio: 'planilla'}
 };
 const miRol = () => POR_ROL[rol()] || POR_ROL.encargado;
 let actual = 'inicio', semanaSel = 0, filtro = '';
@@ -476,7 +480,7 @@ function vInicio(){
   <div class="acciones"><button class="btn" onclick="semanaSel=${E.semanas.length-1};ir('planilla')">Abrir la semana ${s.numero}</button>
     <button class="btn sec" onclick="formSemanaNueva()">Semana nueva</button></div>
   ${enApp() ? '' : `<section class="panel instalar">${PINA}<p>Instálela en su teléfono: se abre como app y funciona sin señal.</p><button class="btn sec chico" onclick="instalarApp()">Instalar</button></section>`}
-  ${panelCampo(s)}
+  ${panelCampo(s)}${panelProximas()}
   <section class="panel"><h2>En lo que va del año</h2>
     <dl class="datos num">
       <dt>Pagado en salarios</dt><dd>${fmt(anio)}</dd>
@@ -829,14 +833,15 @@ const textoUnidades = m => Object.entries(m).map(([u, n]) => cant(n, u)).join(',
 const totalVenta = v => v.cantidad * v.precio;
 let pestCosecha = 'cosecha';
 function pestanas(){
-  const ps = rol() === 'admin' ? [['cosecha','Cosecha'],['ventas','Ventas'],['resumen','Resumen'],['lotes','Lotes']] : [['cosecha','Cosecha']];
+  const ps = rol() === 'admin' ? [['cosecha','Cosecha'],['ventas','Ventas'],['resumen','Resumen']] : [['cosecha','Cosecha']];
   if (ps.length < 2) return '';
   return `<div class="pestanas" role="tablist">${ps.map(([k,t]) => `<button role="tab" aria-selected="${k===pestCosecha}" onclick="pestCosecha='${k}';vCosecha()">${t}</button>`).join('')}</div>`;
 }
 function vCosecha(){
   if (rol() !== 'admin') pestCosecha = 'cosecha';
   semanaSel = Math.max(0, Math.min(semanaSel, E.semanas.length-1));
-  ({cosecha: vCosechaReg, ventas: vVentas, resumen: vResumenCampo, lotes: vLotes})[pestCosecha]();
+  if (pestCosecha === 'lotes') pestCosecha = 'cosecha';
+  ({cosecha: vCosechaReg, ventas: vVentas, resumen: vResumenCampo})[pestCosecha]();
 }
 function vCosechaReg(){
   const s = E.semanas[semanaSel], regs = (E.cosechas||[]).filter(c => enSemana(c.fecha, s)).sort((a,b) => b.fecha.localeCompare(a.fecha));
@@ -846,8 +851,8 @@ function vCosechaReg(){
   const porLote = {}; regs.forEach(r => { (porLote[r.lote] ||= []).push(r); });
   app(`<div class="titulo"><h1>Cosecha</h1><button class="btn chico" onclick="formCosecha()">+ Anotar cosecha</button></div>
   ${pestanas()}${selectorSemana('vCosecha')}
-  ${!lotes().length ? `<section class="panel"><h2>Primero agregue sus lotes</h2><p class="nota">${rol()==='admin' ? 'Cree los lotes de la finca (por ejemplo "Lote 2", sector Cacique) para poder anotar la cosecha de cada uno.' : 'El administrador todavía no ha creado los lotes de la finca.'}</p>
-    ${rol()==='admin' ? `<div style="padding:0 16px 16px"><button class="btn ancho" onclick="pestCosecha='lotes';vCosecha();formLote()">Agregar el primer lote</button></div>` : ''}</section>` : `
+  ${!lotes().length ? `<section class="panel"><h2>Primero agregue sus lotes</h2><p class="nota">${rol()==='admin' ? 'Cree los lotes de la finca (por ejemplo "Lote 2", sector Cacique) en la sección Lotes para poder anotar la cosecha de cada uno.' : 'El administrador todavía no ha creado los lotes de la finca.'}</p>
+    ${rol()==='admin' ? `<div style="padding:0 16px 16px"><button class="btn ancho" onclick="pestCampo='lotes';ir('lotes');formLote()">Agregar el primer lote</button></div>` : ''}</section>` : `
   <section class="panel cifra-siembra">
     <p class="grande num">${principal ? (Math.round(principal[1]*10)/10).toLocaleString('es-CR') : 0}</p><p class="rotulo">${principal ? UNID[principal[0]][1] : 'cajas'} ${principal && principal[0]==='kg' ? 'cosechados' : 'cosechadas'} esta semana${Object.keys(tot).length > 1 ? `, además de ${textoUnidades(Object.fromEntries(Object.entries(tot).filter(([u]) => u !== principal[0])))}` : ''}</p>
     ${regs.length ? `<div class="calidad" aria-label="Calidad">${calidad.map(([k,n]) => n ? `<i class="cal-${k}" style="flex:${n}"></i>` : '').join('')}</div>
@@ -1083,13 +1088,14 @@ function vLotes(){
     return {l, cosecha: porUnidad(cs), ingreso: vs.reduce((a,v) => a + totalVenta(v), 0)};
   });
   const sinLote = (E.ventas||[]).filter(v => !v.lote).reduce((a,v) => a + totalVenta(v), 0);
-  app(`<div class="titulo"><h1>Cosecha</h1><button class="btn chico" onclick="formLote()">+ Agregar lote</button></div>
-  ${pestanas()}
-  <p style="color:var(--tinta2);font-size:var(--t-s);margin:12px 4px 0">Todo lo cosechado y vendido en cada lote, desde que se empezó a anotar.</p>
-  <div class="panel" style="margin-top:12px"><ul class="lista">${datos.map(({l, cosecha, ingreso}) => `<li><button class="fila" onclick="formLote('${l.id}')">
-    <span class="l1"><span class="nom">${esc(l.nombre)}${l.activo ? '' : ' <span class="etq">inactivo</span>'}</span><span class="pago num">${fmt(ingreso)}</span></span>
+  app(`<div class="titulo"><h1>Lotes</h1>${rol()==='admin' ? '<button class="btn chico" onclick="formLote()">+ Agregar lote</button>' : ''}</div>
+  ${pestanasCampo()}
+  <p style="color:var(--tinta2);font-size:var(--t-s);margin:12px 4px 0">Toque un lote para ver su ciclo, anotar la inducción o empezar una cosecha nueva.</p>
+  <div class="panel" style="margin-top:12px"><ul class="lista">${datos.map(({l, cosecha, ingreso}) => { const ci = cicloActual(l.id), ec = ci && estadoCiclo(ci); return `<li><button class="fila" onclick="detalleLote('${l.id}')">
+    <span class="l1"><span class="nom">${esc(l.nombre)}${l.activo ? '' : ' <span class="etq">inactivo</span>'}</span><span class="pago num">${ingreso ? fmt(ingreso) : ''}</span></span>
     <span class="l2 num"><span>${[l.sector, l.hectareas ? l.hectareas.toLocaleString('es-CR') + ' ha' : '', l.variedad].filter(Boolean).map(esc).join(', ') || 'Sin detalles'}</span></span>
-    <span class="l2 num"><span>Cosechado: ${esc(textoUnidades(cosecha))}</span>${l.hectareas && ingreso ? `<span>${fmt(ingreso / l.hectareas)} por ha</span>` : ''}</span></button></li>`).join('') || '<li class="vacio">Todavía no hay lotes. Toque "Agregar lote".</li>'}</ul></div>
+    <span class="l2 num"><span>Cosechado: ${esc(textoUnidades(cosecha))}</span>${l.hectareas && ingreso ? `<span>${fmt(ingreso / l.hectareas)} por ha</span>` : ''}</span>
+    ${ec ? `<span class="l2"><span><span class="etq etq-${ec.clave}">${ec.texto}</span> ${esc(ec.detalle)}</span></span><span class="barra" aria-hidden="true"><i style="width:${ec.avance}%"></i></span>` : `<span class="l2"><span>Sin ciclo anotado</span></span>`}</button></li>`; }).join('') || '<li class="vacio">Todavía no hay lotes.</li>'}</ul></div>
   ${sinLote ? `<p class="nota-hoja" style="margin:0 4px">Ventas sin lote asignado: ${fmt(sinLote)}.</p>` : ''}`);
 }
 function formLote(id){
@@ -1108,7 +1114,139 @@ function formLote(id){
 function guardarLote(id){
   const nombre = $('lo-n').value.trim(); if (!nombre) return $('lo-err').textContent = 'Escriba el nombre del lote.';
   cambiar({t:'lote', lote:{id: id || nuevoId(), nombre, sector: $('lo-s').value, hectareas: num($('lo-h').value), variedad: $('lo-v').value, siembra: $('lo-f').value, activo: id ? $('lo-a').checked : true}});
-  hoja.close(); vCosecha();
+  hoja.close(); VISTAS[actual]();
+}
+
+// ===== Lotes: ciclo de cada lote y calendario de cosechas =====
+// Tiempos típicos de la piña MD-2 (los días de inducción a cosecha se pueden cambiar en cada ciclo)
+const CICLO = {aInduccionPlanta: 270, aInduccionSoca: 210, aprovechamiento: 0.9, ventanaAntes: 7, ventanaDespues: 14};
+let pestCampo = 'calendario';
+function pestanasCampo(){
+  return `<div class="pestanas" role="tablist">${[['calendario','Calendario'],['lotes','Lotes']].map(([k,t]) => `<button role="tab" aria-selected="${k===pestCampo}" onclick="pestCampo='${k}';vCampo()">${t}</button>`).join('')}</div>`;
+}
+function vCampo(){ (pestCampo === 'lotes' ? vLotes : vCalendario)(); }
+const ciclosDe = id => (E.ciclos||[]).filter(c => c.lote === id).sort((a,b) => a.inicio.localeCompare(b.inicio));
+const cicloActual = id => { const cs = ciclosDe(id).filter(c => !c.cerrado); return cs[cs.length-1] || null; };
+const fechaCorta = iso => `${fecha(iso)}${iso.slice(0,4) !== hoyISO().slice(0,4) ? ' ' + iso.slice(0,4) : ''}`;
+function estimadoCiclo(c){
+  const sugerida = sumarDias(c.inicio, c.tipo === 'soca' ? CICLO.aInduccionSoca : CICLO.aInduccionPlanta);
+  const cosecha = sumarDias(c.induccion || sugerida, c.diasACosecha);
+  const cajas = c.plantas ? Math.round(c.plantas * CICLO.aprovechamiento / c.frutasPorCaja) : 0;
+  const desde = c.induccion || c.inicio;
+  const hecho = porUnidad((E.cosechas||[]).filter(x => x.lote === c.lote && x.fecha >= desde && x.calidad !== 'rechazo' && (!c.fechaCierre || x.fecha <= c.fechaCierre)));
+  return {sugerida, cosecha, desde: sumarDias(cosecha, -CICLO.ventanaAntes), hasta: sumarDias(cosecha, CICLO.ventanaDespues), cajas, hecho, confirmada: !!c.induccion};
+}
+function estadoCiclo(c){
+  const e = estimadoCiclo(c), hoy = hoyISO(), total = Math.max(1, diasEntre(c.inicio, e.cosecha));
+  const avance = Math.max(2, Math.min(100, Math.round(diasEntre(c.inicio, hoy) / total * 100)));
+  if (c.cerrado) return {clave: 'cerrado', texto: 'Terminado', detalle: `el ${fechaCorta(c.fechaCierre || hoy)}`, avance: 100, e};
+  if (!c.induccion){
+    const faltan = diasEntre(hoy, e.sugerida);
+    return faltan <= 0 ? {clave: 'inducir', texto: 'Lista para inducir', detalle: faltan < 0 ? `desde hace ${-faltan} días` : 'desde hoy', avance, e}
+      : {clave: 'creciendo', texto: 'Creciendo', detalle: `inducir cerca del ${fechaCorta(e.sugerida)}`, avance, e};
+  }
+  if (hoy < e.desde) return {clave: 'inducido', texto: 'Inducido', detalle: `cosecha cerca del ${fechaCorta(e.cosecha)}`, avance, e};
+  if (hoy <= e.hasta) return {clave: 'cosecha', texto: 'En cosecha', detalle: `hasta cerca del ${fechaCorta(e.hasta)}`, avance: 100, e};
+  return {clave: 'atrasada', texto: 'Cosecha vencida', detalle: `se esperaba el ${fechaCorta(e.cosecha)}; termine el ciclo si ya se cosechó`, avance: 100, e};
+}
+const activosConEstado = () => lotes().map(l => ({l, c: cicloActual(l.id)})).filter(x => x.c).map(x => ({...x, est: estadoCiclo(x.c)}));
+const mesTitulo = m => `${MESES_L[+m.slice(5)-1][0].toUpperCase() + MESES_L[+m.slice(5)-1].slice(1)} ${m.slice(0,4)}`;
+function vCalendario(){
+  const activos = activosConEstado();
+  const hacer = activos.filter(x => ['inducir','atrasada'].includes(x.est.clave));
+  const porMes = {}; activos.slice().sort((a,b) => a.est.e.cosecha.localeCompare(b.est.e.cosecha)).forEach(x => (porMes[x.est.e.cosecha.slice(0,7)] ||= []).push(x));
+  const sinCiclo = lotes().filter(l => l.activo && !cicloActual(l.id));
+  app(`<div class="titulo"><h1>Lotes</h1></div>
+  ${pestanasCampo()}
+  ${!lotes().length ? `<section class="panel"><h2>Primero agregue sus lotes</h2><p class="nota">${rol()==='admin' ? 'Vaya a la pestaña Lotes y toque "+ Agregar lote".' : 'Pídale al administrador que cree los lotes.'}</p></section>` : ''}
+  ${hacer.length ? `<h2 class="grupo">Para hacer</h2><section class="panel">${hacer.map(x => `<div class="aviso ${x.est.clave==='atrasada'?'':'grave'}"><i></i><div><b>${esc(nomLote(x.l.id))}: ${x.est.texto.toLowerCase()}</b><p>${esc(x.est.detalle)}.</p>
+    <button class="btn sec chico" style="margin-top:8px" onclick="${x.est.clave==='inducir' ? `formInduccion('${x.c.id}')` : `detalleLote('${x.l.id}')`}">${x.est.clave==='inducir' ? 'Anotar inducción' : 'Ver lote'}</button></div></div>`).join('')}</section>` : ''}
+  <h2 class="grupo">Próximas cosechas</h2>
+  ${Object.keys(porMes).length ? Object.entries(porMes).map(([m, xs]) => `<div class="panel"><h2>${mesTitulo(m)}</h2>
+    <ul class="lista">${xs.map(({l, est}) => `<li><button class="fila" onclick="detalleLote('${l.id}')">
+      <span class="l1"><span class="nom" style="font-size:var(--t-m)">${esc(nomLote(l.id))}</span><span class="pago num" style="font-size:var(--t-m)">${est.e.cajas ? '≈ ' + cant(est.e.cajas, 'cajas') : ''}</span></span>
+      <span class="l2"><span>Del ${fechaCorta(est.e.desde)} al ${fechaCorta(est.e.hasta)}</span><span class="etq etq-${est.clave}">${est.e.confirmada ? est.texto : 'Sin inducir aún'}</span></span>
+      ${Object.keys(est.e.hecho).length ? `<span class="l2 num"><span>Cosechado: ${esc(textoUnidades(est.e.hecho))}${est.e.cajas && est.e.hecho.cajas ? ` (${Math.round(est.e.hecho.cajas/est.e.cajas*100)}% de lo esperado)` : ''}</span></span>` : ''}</button></li>`).join('')}</ul></div>`).join('')
+    : `<div class="panel"><p class="vacio">${lotes().length ? 'Ningún lote tiene un ciclo anotado. En la pestaña Lotes, toque un lote y anote su siembra.' : 'Sin lotes todavía.'}</p></div>`}
+  ${sinCiclo.length && lotes().length ? `<p class="nota-hoja" style="margin:0 4px">Lotes sin ciclo anotado: ${sinCiclo.map(l => esc(l.nombre)).join(', ')}.</p>` : ''}
+  <p class="nota-hoja" style="margin:12px 4px">Fechas estimadas con los tiempos típicos de la piña MD-2: inducción unos 9 meses después de sembrar (7 en la soca) y cosecha unos 150 días después de inducir. Las cajas se calculan con el 90% de las plantas.</p>`);
+}
+function panelProximas(){
+  if (rol() !== 'admin') return '';
+  const xs = activosConEstado().sort((a,b) => a.est.e.cosecha.localeCompare(b.est.e.cosecha)).slice(0, 3);
+  if (!xs.length) return '';
+  return `<section class="panel"><h2>Próximas cosechas</h2><ul class="lista">${xs.map(({l, est}) => `<li class="fila" style="cursor:default">
+    <span class="l1"><span class="nom" style="font-size:var(--t-m)">${esc(nomLote(l.id))}</span><span class="num" style="font-weight:800">${fechaCorta(est.e.cosecha)}</span></span>
+    <span class="l2"><span><span class="etq etq-${est.clave}">${est.texto}</span></span><span class="num">${est.e.cajas ? '≈ ' + cant(est.e.cajas, 'cajas') : ''}</span></span></li>`).join('')}</ul>
+    <div style="padding:0 16px 16px"><button class="btn sec ancho" onclick="pestCampo='calendario';ir('lotes')">Ver el calendario</button></div></section>`;
+}
+function detalleLote(id){
+  const l = lotes().find(x => x.id === id), cs = ciclosDe(id).reverse(), ci = cicloActual(id), admin = rol() === 'admin';
+  const filaCiclo = c => { const est = estadoCiclo(c); return `<li class="fila" style="cursor:default">
+    <span class="l1"><span class="nom" style="font-size:var(--t-m)">${c.tipo === 'soca' ? 'Soca' : 'Siembra'} del ${fechaCorta(c.inicio)}</span><span class="etq etq-${est.clave}">${est.texto}</span></span>
+    <span class="l2"><span>${c.induccion ? `Inducido el ${fechaCorta(c.induccion)}${c.metodo ? ' (' + esc(c.metodo) + ')' : ''}` : `Inducir cerca del ${fechaCorta(est.e.sugerida)}`}</span></span>
+    <span class="l2 num"><span>Cosecha ${c.cerrado ? 'terminada el ' + fechaCorta(c.fechaCierre || est.e.cosecha) : 'estimada: ' + fechaCorta(est.e.cosecha)}${est.e.cajas ? `, ≈ ${cant(est.e.cajas,'cajas')}` : ''}</span></span>
+    ${Object.keys(est.e.hecho).length ? `<span class="l2 num"><span>Cosechado: ${esc(textoUnidades(est.e.hecho))}</span></span>` : ''}
+    <span class="l2"><span><button class="enlace" style="padding:0" onclick="formCiclo('${id}','${c.id}')">Cambiar datos del ciclo</button></span></span></li>`; };
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>${esc(l.nombre)}</h2><p>${esc([l.sector, l.hectareas ? l.hectareas.toLocaleString('es-CR') + ' ha' : '', l.variedad].filter(Boolean).join(', ') || 'Sin detalles')}</p></div>${btnCerrar()}</div>
+    ${ci ? (ci.induccion ? `<button class="btn ancho" onclick="terminarCiclo('${ci.id}')">Terminar este ciclo (ya se cosechó)</button>`
+               : `<button class="btn ancho" onclick="formInduccion('${ci.id}')">Anotar la inducción floral</button>`)
+         : `<button class="btn ancho" onclick="formCiclo('${id}')">Anotar siembra o soca</button>`}
+    <h3 class="sub-hoja">Ciclos de este lote</h3>
+    <ul class="lista caja">${cs.map(filaCiclo).join('') || '<li class="vacio">Todavía no hay ciclos anotados.</li>'}</ul>
+    ${admin ? `<button class="btn sec ancho" onclick="formLote('${id}')">Cambiar datos del lote</button>` : ''}</div>`;
+  if (!hoja.open) hoja.showModal();
+}
+function formCiclo(idLote, id){
+  const previo = ciclosDe(idLote).filter(c => c.cerrado).slice(-1)[0];
+  const c = (E.ciclos||[]).find(x => x.id === id) || {inicio: hoyISO(), tipo: previo ? 'soca' : 'planta', diasACosecha: 150, frutasPorCaja: previo ? previo.frutasPorCaja : 8, plantas: previo ? previo.plantas : ''};
+  window.alCambiarSeg = null;
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>${id ? 'Cambiar ciclo' : 'Nuevo ciclo'}</h2><p>${esc(nomLote(idLote))}</p></div>${btnCerrar()}</div>
+    <div class="campo">Qué empieza ${segmentos('ci-t', [['planta','Siembra nueva'],['soca','Soca (2.ª cosecha)']], c.tipo)}</div>
+    <label class="campo">Fecha de siembra o de inicio de la soca<input id="ci-f" type="date" value="${c.inicio}"></label>
+    <div class="dos"><label class="campo">Plantas<small>opcional, para estimar cajas</small><input id="ci-p" class="num" inputmode="numeric" value="${c.plantas||''}" placeholder="0"></label>
+    <label class="campo">Frutas por caja<small>para estimar cajas</small><input id="ci-fc" class="num" inputmode="numeric" value="${c.frutasPorCaja||8}"></label></div>
+    <label class="campo">Días de la inducción a la cosecha<small>en la piña MD-2 suele ser entre 140 y 160</small><input id="ci-d" class="num" inputmode="numeric" value="${c.diasACosecha||150}"></label>
+    ${id ? `<div class="dos"><label class="campo">Fecha de inducción<input id="ci-i" type="date" value="${c.induccion||''}"></label><label class="campo">Método<input id="ci-m" value="${esc(c.metodo||'')}" maxlength="80"></label></div>` : ''}
+    <p class="error-txt" id="ci-err"></p>
+    <button class="btn ancho" onclick="guardarCiclo('${idLote}','${id||''}')">Guardar ciclo</button>
+    ${id && rol()==='admin' ? `<button class="btn peligro ancho" onclick="if(confirm('¿Borrar este ciclo?')){cambiar({t:'borrarCiclo',id:'${id}'});detalleLote('${idLote}');VISTAS[actual]()}">Borrar ciclo</button>` : ''}
+    <button class="btn sec ancho" onclick="detalleLote('${idLote}')">Volver</button></div>`;
+  if (!hoja.open) hoja.showModal();
+}
+function guardarCiclo(idLote, id){
+  const inicio = $('ci-f').value; if (!inicio) return $('ci-err').textContent = 'Elija la fecha.';
+  const previo = (E.ciclos||[]).find(x => x.id === id) || {};
+  const induccion = $('ci-i') ? $('ci-i').value : (previo.induccion || '');
+  if (induccion && induccion < inicio) return $('ci-err').textContent = 'La inducción no puede ser antes de la siembra.';
+  cambiar({t:'ciclo', ciclo:{...previo, id: id || nuevoId(), lote: idLote, tipo: valorSeg('ci-t'), inicio, plantas: num($('ci-p').value), frutasPorCaja: num($('ci-fc').value),
+    diasACosecha: num($('ci-d').value), induccion, metodo: $('ci-m') ? $('ci-m').value : (previo.metodo || '')}});
+  detalleLote(idLote); VISTAS[actual]();
+}
+function formInduccion(idCiclo){
+  const c = E.ciclos.find(x => x.id === idCiclo);
+  const metodos = [...new Set((E.ciclos||[]).map(x => x.metodo).filter(Boolean))];
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>Inducción floral</h2><p>${esc(nomLote(c.lote))}</p></div>${btnCerrar()}</div>
+    <label class="campo">Fecha<input id="iu-f" type="date" value="${hoyISO()}" oninput="$('iu-c').textContent=this.value?fechaLarga(sumarDias(this.value,${c.diasACosecha})):''"></label>
+    <label class="campo">Método<small>en orgánico no se permite el etileno; anote lo que se usó</small><input id="iu-m" list="iu-lista" value="${esc(c.metodo||'')}" maxlength="80" placeholder="Ej. agua fría con hielo"></label>
+    <datalist id="iu-lista">${metodos.map(m => `<option value="${esc(m)}">`).join('')}</datalist>
+    <div class="total-hoja"><span>Cosecha estimada</span><b id="iu-c" style="font-size:var(--t-m)">${fechaLarga(sumarDias(hoyISO(), c.diasACosecha))}</b></div>
+    <p class="error-txt" id="iu-err"></p>
+    <button class="btn ancho" onclick="guardarInduccion('${idCiclo}')">Guardar inducción</button></div>`;
+  if (!hoja.open) hoja.showModal();
+}
+function guardarInduccion(idCiclo){
+  const c = E.ciclos.find(x => x.id === idCiclo), f = $('iu-f').value;
+  if (!f) return $('iu-err').textContent = 'Elija la fecha.';
+  if (f < c.inicio) return $('iu-err').textContent = 'La inducción no puede ser antes de la siembra.';
+  cambiar({t:'ciclo', ciclo:{...c, induccion: f, metodo: $('iu-m').value}});
+  detalleLote(c.lote); VISTAS[actual]();
+}
+function terminarCiclo(idCiclo){
+  const c = E.ciclos.find(x => x.id === idCiclo);
+  if (!confirm('¿Terminar este ciclo? Después puede empezar la soca (segunda cosecha) o una siembra nueva.')) return;
+  cambiar({t:'ciclo', ciclo:{...c, cerrado: true, fechaCierre: hoyISO()}});
+  formCiclo(c.lote); VISTAS[actual]();
 }
 
 // ===== Orgánico: bitácora, insumos e informe para el auditor =====
@@ -1155,7 +1293,7 @@ function vBitacora(){
   const alertas = alertasOrganico(null, s.inicio, s.fin);
   app(`<div class="titulo"><h1>Orgánico</h1><button class="btn chico" onclick="formBitacora()">+ Anotar</button></div>
   ${pestanasOrg()}${selectorSemana('vOrganico')}
-  ${!lotes().length ? `<section class="panel"><h2>Primero hay que crear los lotes</h2><p class="nota">La bitácora se lleva por lote. ${rol()==='admin' ? 'Créelos en Cosecha → Lotes.' : 'Pídale al administrador que los cree.'}</p></section>` : ''}
+  ${!lotes().length ? `<section class="panel"><h2>Primero hay que crear los lotes</h2><p class="nota">La bitácora se lleva por lote. ${rol()==='admin' ? 'Créelos en la sección Lotes.' : 'Pídale al administrador que los cree.'}</p></section>` : ''}
   ${alertas.length ? `<section class="panel">${alertas.map(a => `<div class="aviso ${a.grave?'grave':''}"><i></i><div><b>${a.grave ? 'Insumo no aprobado' : 'Cosecha antes del tiempo de espera'}</b><p>${esc(a.texto)}</p></div></div>`).join('')}</section>` : ''}
   <div class="panel"><ul class="lista">${regs.map(b => `<li><button class="fila" onclick="formBitacora('${b.id}')">
     <span class="l1"><span class="nom" style="font-size:var(--t-m)">${b.tipo === 'aplicacion' ? '<span class="etq">aplicación</span> ' : ''}${esc(descBitacora(b))}</span></span>
@@ -1164,7 +1302,7 @@ function vBitacora(){
     || '<li class="vacio">Nada anotado esta semana. Toque "+ Anotar" para registrar una labor o una aplicación.</li>'}</ul></div>`);
 }
 function formBitacora(id){
-  if (!lotes().length) return alert('Primero hay que crear los lotes (Cosecha → Lotes).');
+  if (!lotes().length) return alert('Primero hay que crear los lotes (sección Lotes).');
   const b = (E.bitacora||[]).find(x => x.id === id) || {fecha: hoyISO(), tipo: 'labor', lote: (lotes().find(l => l.activo) || lotes()[0]).id};
   const gente = [...new Set(E.semanas[E.semanas.length-1].filas.map(f => f.nombre))].sort((a,c) => a.localeCompare(c,'es'));
   window.alCambiarSeg = () => { const ap = valorSeg('bi-t') === 'aplicacion'; $('bi-ap').hidden = !ap; $('bi-lb').hidden = ap; avisoInsumo(); };
@@ -1277,6 +1415,9 @@ function eventosInforme(){
   const ev = [];
   (E.bitacora||[]).filter(b => deLote(b) && dentro(b.fecha)).forEach(b => ev.push({fecha: b.fecha, lote: b.lote, tipo: b.tipo === 'aplicacion' ? 'Aplicación' : 'Labor',
     detalle: descBitacora(b) + (b.metodo ? `, ${b.metodo.toLowerCase()}` : '') + (b.motivo ? `. Motivo: ${b.motivo}` : '') + (b.tipo === 'aplicacion' && insumo(b.insumo) && insumo(b.insumo).registro ? `. Registro ${insumo(b.insumo).registro}` : ''), quien: b.responsable}));
+  (E.ciclos||[]).filter(c => deLote(c)).forEach(c => {
+    if (dentro(c.inicio)) ev.push({fecha: c.inicio, lote: c.lote, tipo: c.tipo === 'soca' ? 'Inicio de soca' : 'Siembra', detalle: c.plantas ? `${c.plantas.toLocaleString('es-CR')} plantas` : '', quien: ''});
+    if (c.induccion && dentro(c.induccion)) ev.push({fecha: c.induccion, lote: c.lote, tipo: 'Inducción floral', detalle: c.metodo ? `Método: ${c.metodo}` : 'Sin método anotado', quien: ''}); });
   (E.cosechas||[]).filter(c => deLote(c) && dentro(c.fecha)).forEach(c => ev.push({fecha: c.fecha, lote: c.lote, tipo: 'Cosecha', detalle: `${cant(c.cantidad, c.unidad)}, ${CALID[c.calidad].toLowerCase()}`, quien: ''}));
   (E.ventas||[]).filter(v => (!lote || v.lote === lote) && dentro(v.fecha)).forEach(v => ev.push({fecha: v.fecha, lote: v.lote, tipo: 'Venta', detalle: `${cant(v.cantidad, v.unidad)} a ${v.cliente}`, quien: ''}));
   return ev.sort((a,b) => a.fecha.localeCompare(b.fecha));
@@ -1571,7 +1712,7 @@ async function arrancar(){
   }
 }
 
-const VISTAS = {inicio:vInicio, planilla:vPlanilla, siembra:vSiembra, cosecha:vCosecha, organico:vOrganico, prestamos:vPrestamos, aguinaldo:vAguinaldo, vacaciones:vVacaciones, personas:vPersonas, usuarios:vUsuarios, respaldo:vRespaldo};
+const VISTAS = {inicio:vInicio, planilla:vPlanilla, siembra:vSiembra, cosecha:vCosecha, lotes:vCampo, organico:vOrganico, prestamos:vPrestamos, aguinaldo:vAguinaldo, vacaciones:vVacaciones, personas:vPersonas, usuarios:vUsuarios, respaldo:vRespaldo};
 arrancar();
 </script>
 </body>
