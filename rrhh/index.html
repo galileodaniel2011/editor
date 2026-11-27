@@ -304,8 +304,6 @@ function vInicio(){
   const activos = cs.filter(c=>c.horas>0).length;
   const anio = ps.reduce((a,p)=>a+p.bruto,0), agui = ps.reduce((a,p)=>a+p.brutoAgui/12,0);
   const deuda = Object.values(saldos()).reduce((a,b)=>a+Math.max(0,b),0);
-  const extraH = ps.reduce((a,p)=>a+p.extra,0), extraM = ps.reduce((a,p)=>a+p.extraLegal,0);
-  const bajoMin = [...new Set(s.filas.filter(f=>f.tipo==='hora' && f.tarifa < minHora-0.01).map(f=>f.nombre))];
   app(`
   <div class="titulo"><h1>Hola, Aaron</h1></div>
   <section class="sobre" aria-label="Pago de la última semana">
@@ -321,12 +319,6 @@ function vInicio(){
       <dt>Le deben a la finca en préstamos</dt><dd class="debe">${fmt(deuda)}</dd>
       <dt>Semanas registradas</dt><dd>${E.semanas.length}</dd>
     </dl></section>
-  <section class="panel"><h2>Para revisar</h2>
-    <div class="aviso grave"><i></i><div><b>El Excel sumaba mal las semanas 44 a 48</b><p>El total dejaba fuera a la última persona (Astuar o Didier). Aquí ya se suma a todos.</p></div></div>
-    <div class="aviso"><i></i><div><b>Horas extra pagadas a precio normal</b><p>${horasTxt(extraH)} horas pasaron de ${REGLAS.jornadaDiaria} al día. La ley pide pagarlas al 150 %: faltarían unos ${fmt(extraM)}.</p></div></div>
-    ${bajoMin.length ? `<div class="aviso"><i></i><div><b>Tarifa un poco abajo del mínimo</b><p>El mínimo 2026 es ${fmt(minHora)} por hora (₡${REGLAS.salarioMinimoDia.toLocaleString('es-CR')} por 8 h). Con ₡1.550 faltan unos ₡5 por hora. Afecta a ${bajoMin.length} personas.</p></div></div>` : ''}
-    <div class="aviso"><i></i><div><b>Faltan días para el aguinaldo</b><p>El Excel empieza el 26 de diciembre. Sume lo del 1 al 25 de diciembre de 2025 y del 27 al 30 de noviembre en la sección Aguinaldo.</p></div></div>
-  </section>
   <p class="nota" style="color:var(--tinta2);font-size:var(--t-s)">Montos orientativos. Confírmelos con un contador antes de pagar.</p>`);
 }
 
