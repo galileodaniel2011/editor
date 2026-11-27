@@ -1,2 +1,6 @@
 rrhh/datos.js
 *.xlsx
+rrhh/netlify/datos/semilla.json
+rrhh/public/operaciones.js
+node_modules/
+.netlify/

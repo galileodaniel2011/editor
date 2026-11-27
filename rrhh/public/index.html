@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#2E5B37">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/iconos/icono-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/iconos/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Las Gemelas">
+<meta name="description" content="Planilla semanal de la Finca Orgánica Las Gemelas">
 <title>Planilla Las Gemelas</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -53,11 +59,47 @@ main{padding:4px 16px calc(var(--tab) + 28px + env(safe-area-inset-bottom));max-
   .lateral nav button:hover{background:var(--fondo)}
   .lateral nav button[aria-current="page"]{background:var(--corona-suave);color:var(--corona);font-weight:800}
   .lateral nav button[aria-current="page"] svg{color:var(--corona)}
-  .tabbar,.top .marca{display:none}
+  .tabbar,.top .marca,.top .conn{display:none}
   .top{padding:24px 24px 8px}
   main{padding:8px 24px 48px}
 }
 
+[hidden]{display:none!important}
+/* sin sesión: solo la pantalla de entrada */
+body.sin-sesion{display:block}
+body.sin-sesion .lateral,body.sin-sesion .tabbar,body.sin-sesion .top{display:none}
+body.sin-sesion main{padding:0 16px;max-width:none}
+.entrada{max-width:420px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:32px 0 48px}
+.entrada h1{font-size:var(--t-xl);font-weight:800;margin-top:8px}
+.marca-grande{font-size:var(--t-xl);gap:14px;margin-bottom:8px}
+.marca-grande small{font-size:var(--t-s)}
+.sub-entrada{color:var(--tinta2);margin-top:-8px}
+.quien{display:flex;flex-direction:column;gap:10px}
+.quien .btn{min-height:60px;font-size:var(--t-l);justify-content:flex-start;padding:0 20px}
+.puntos{display:flex;justify-content:center;gap:18px;margin:8px 0}
+.puntos i{width:20px;height:20px;border-radius:50%;border:2px solid var(--tinta2)}
+.puntos i.lleno{background:var(--corona);border-color:var(--corona)}
+@media (prefers-reduced-motion:no-preference){.puntos.mal{animation:temblor .35s}@keyframes temblor{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}}
+.teclado{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.teclado button{height:68px;border-radius:16px;border:1px solid var(--linea);background:var(--hoja);font-size:28px;font-weight:600;cursor:pointer}
+.teclado button:active{background:var(--corona-suave)}
+.teclado button.suave{background:none;border:0;font-size:var(--t-m);color:var(--tinta2)}
+.error-txt{color:var(--suelo);font-weight:600;min-height:1.2em;text-align:center}
+.error-txt:empty{min-height:0}
+.nota-hoja{color:var(--tinta2);font-size:var(--t-s)}
+.pasos{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:10px;font-size:var(--t-m)}
+/* aviso de conexión */
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.top .conn{flex-basis:100%;text-align:center;padding:8px 12px;font-size:var(--t-s)}
+.conn{font-size:13px;font-weight:600;padding:4px 10px;border-radius:99px;background:var(--corona-suave);color:var(--corona);white-space:nowrap}
+.conn[data-estado="pendiente"],.conn[data-estado="sin-senal"],.conn[data-estado="error"]{background:var(--suelo-suave);color:var(--suelo)}
+.top .marca{flex:1}
+.usuario{margin-top:auto;display:flex;flex-direction:column;gap:2px;padding:12px;border-top:1px solid var(--linea)}
+.usuario small{color:var(--tinta2);font-size:13px}
+.usuario .conn{align-self:flex-start;margin-bottom:8px}
+.instalar{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.instalar svg{flex:none}
+.instalar p{flex:1;font-size:var(--t-s);color:var(--tinta2)}
 /* ===== Piezas ===== */
 .titulo{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
 .titulo h1{font-size:var(--t-xl);font-weight:800}
@@ -174,14 +216,15 @@ dialog::backdrop{background:rgba(10,16,8,.55)}
 <aside class="lateral" aria-label="Menú">
   <div class="marca" id="marca-l"></div>
   <nav id="nav-l"></nav>
+  <div class="usuario" id="usuario-l"></div>
 </aside>
 <div>
-  <header class="top"><div class="marca" id="marca-t"></div></header>
+  <header class="top"><div class="marca" id="marca-t"></div><span class="conn" id="conn-t" hidden></span></header>
   <main id="app"></main>
 </div>
 <nav class="tabbar" id="nav-c" aria-label="Menú"></nav>
 <dialog id="hoja" aria-labelledby="hoja-titulo"></dialog>
-<script src="datos.js"></script>
+<script src="/operaciones.js"></script>
 <script>
 // ===== Reglas (revisar cada año) =====
 const REGLAS = {
@@ -197,34 +240,75 @@ const CLAVE = 'rrhh-gemelas-v1';
 const fmt = n => '₡' + Math.round(n||0).toLocaleString('es-CR');
 const esc = s => String(s??'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
-// ===== Estado: datos del Excel + cambios guardados en este navegador =====
+// ===== Sesión y datos (los datos viven en el servidor; aquí se guarda una copia para usar sin señal) =====
 // Nombres distintos que son la misma persona (confirmado por la finca)
 const ALIAS = {'Daniel operador': 'Daniel G'};
 function unirAlias(s){
   const n = x => ALIAS[x] || x;
   s.semanas.forEach(se => se.filas.forEach(f => f.nombre = n(f.nombre)));
-  s.movimientos.forEach(m => m.nombre = n(m.nombre));
+  (s.movimientos||[]).forEach(m => m.nombre = n(m.nombre));
   for (const k of ['vacTomadas','ajusteAguinaldo']) for (const [a,b] of Object.entries(ALIAS))
     if (s[k] && a in s[k]) { s[k][b] = (s[k][b]||0) + s[k][a]; delete s[k][a]; }
   return s;
 }
-let E = cargar();
-function cargar(){
-  try { const s = JSON.parse(localStorage.getItem(CLAVE)); if (s && s.semanas) return unirAlias(s); } catch(e){}
-  return inicial();
+const CACHE = 'gemelas-v2', SES = 'gemelas-sesion', VIEJO = 'rrhh-gemelas-v1';
+const leerJSON = k => { try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } };
+const escribirJSON = (k,v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} };
+let SESION = leerJSON(SES), E = null, PEND = [], VERSION = 0, enviando = false, conexion = 'ok';
+const rol = () => SESION && SESION.usuario ? SESION.usuario.rol : '';
+function guardarLocal(){ escribirJSON(CACHE, {u: SESION && SESION.usuario.id, estado: E, version: VERSION, pend: PEND}); }
+function cargarLocal(){
+  const c = leerJSON(CACHE);
+  if (c && c.estado && SESION && c.u === SESION.usuario.id){ E = c.estado; VERSION = c.version||0; PEND = c.pend||[]; return true; }
+  return false;
 }
-function inicial(){
-  const base = (window.DATOS && window.DATOS.semanas && window.DATOS.semanas.length) ? window.DATOS.semanas
-    : [{numero:1, inicio:'2025-12-26', fin:'2026-01-01', titulo:'', filas:[]}];  // sin datos.js: empieza vacía
-  const semanas = structuredClone(base);
-  // Saldo de préstamos: el último "debe X" anotado para cada persona
-  const ultimo = {};
-  semanas.forEach(s => s.filas.forEach(f => { ultimo[f.nombre] = {deuda: f.deuda, fecha: s.fin}; f.rebajo = 0; }));
-  const movimientos = Object.entries(ultimo).filter(([,u]) => u.deuda > 0)
-    .map(([nombre,u], i) => ({id: 'x'+i, nombre, fecha: u.fecha, tipo: 'prestamo', monto: u.deuda, nota: 'Saldo según el Excel'}));
-  return {semanas, movimientos, vacTomadas: {}, ajusteAguinaldo: {}};
+async function api(ruta, datos){
+  let r;
+  try {
+    r = await fetch('/api/'+ruta, {method: datos ? 'POST' : 'GET', cache: 'no-store',
+      headers: {'content-type':'application/json', ...(SESION ? {authorization: 'Bearer '+SESION.token} : {})},
+      body: datos ? JSON.stringify(datos) : undefined});
+  } catch(e){ const x = new Error('No hay señal. Revise el internet.'); x.status = 0; throw x; }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok){ const x = new Error(j.error || 'Algo falló. Intente de nuevo.'); x.status = r.status; Object.assign(x, j); throw x; }
+  return j;
 }
-function guardar(){ try { localStorage.setItem(CLAVE, JSON.stringify(E)); } catch(e){ alert('No se pudo guardar en este navegador.'); } }
+// Cada cambio se aplica de una vez en el teléfono y se manda al servidor (o queda en cola si no hay señal)
+function cambiar(op){
+  if (!Operaciones.permitido(op, rol())) return alert('Su usuario no puede hacer este cambio.');
+  Operaciones.aplicarOp(E, op); PEND.push(op); guardarLocal(); sincronizar();
+}
+async function sincronizar(){
+  if (enviando || !PEND.length) return pintarConexion();
+  enviando = true; conexion = 'enviando'; pintarConexion();
+  const lote = PEND.slice();
+  try {
+    const r = await api('cambios', {ops: lote});
+    PEND = PEND.slice(lote.length);
+    const nuevo = r.estado; PEND.forEach(op => Operaciones.aplicarOp(nuevo, op));
+    reemplazarEstado(nuevo, r.version); conexion = 'ok';
+  } catch(e){
+    if (e.status === 401) { enviando = false; return salir(e.message); }
+    conexion = e.status === 0 ? 'sin-senal' : 'error';
+  } finally {
+    enviando = false; guardarLocal(); pintarConexion();
+    if (PEND.length && conexion === 'ok') sincronizar();
+  }
+}
+async function refrescar(){
+  if (!SESION || enviando || PEND.length || document.hidden) return;
+  try { const r = await api('datos'); reemplazarEstado(r.estado, r.version); conexion = 'ok'; pintarConexion(); }
+  catch(e){ if (e.status === 401) salir(e.message); else if (e.status === 0){ conexion = 'sin-senal'; pintarConexion(); } }
+}
+function reemplazarEstado(nuevo, version){
+  const igual = JSON.stringify(nuevo.semanas) === JSON.stringify(E && E.semanas) && JSON.stringify(nuevo.movimientos) === JSON.stringify(E && E.movimientos)
+    && JSON.stringify(nuevo.vacTomadas) === JSON.stringify(E && E.vacTomadas) && JSON.stringify(nuevo.ajusteAguinaldo) === JSON.stringify(E && E.ajusteAguinaldo);
+  E = nuevo; VERSION = version; guardarLocal();
+  if (!igual && typeof VISTAS !== 'undefined' && !hoja.open && document.body.classList.contains('con-sesion')) VISTAS[actual]();
+}
+addEventListener('online', () => { sincronizar(); refrescar(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { sincronizar(); refrescar(); } });
+setInterval(refrescar, 60000);
 
 // ===== Cálculos =====
 function calcFila(f){
@@ -274,32 +358,55 @@ const ICON = {
   personas:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14c3 0 5 2 5 5"/>',
   respaldo:'<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>',
   mas:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
-  izq:'<path d="M15 5l-7 7 7 7"/>', der:'<path d="M9 5l7 7-7 7"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>'
+  izq:'<path d="M15 5l-7 7 7 7"/>', der:'<path d="M9 5l7 7-7 7"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  usuarios:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.5"/>',
+  instalar:'<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/>',
+  salir:'<path d="M10 4H5v16h5"/><path d="M15 8l4 4-4 4M19 12H9"/>'
 };
 const svg = (k, w=24) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 const PINA = `<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M17 13c-1-4-1-8 0-11 1 3 1 7 0 11zM17 13c-3-3-6-5-9-5 2 3 5 5 9 5zM17 13c3-3 6-5 9-5-2 3-5 5-9 5z" fill="#2E5B37"/><ellipse cx="17" cy="23" rx="8" ry="10" fill="#F2B705"/><path d="M11 18l12 10M23 18L11 28M11 23l6 5M23 23l-6 5M14 15l9 8M20 15l-9 8" stroke="#C48F00" stroke-width="1.1"/></svg>`;
 const MARCA = `${PINA}<div>Las Gemelas<small>Planilla de la finca</small></div>`;
+const MARCA_GRANDE = `<div class="marca marca-grande">${PINA.replace(/width="34" height="34"/,'width="64" height="64"')}<div>Las Gemelas<small>Planilla de la finca</small></div></div>`;
 
 // ===== Navegación =====
 const SECCIONES = [
   ['inicio','Inicio'], ['planilla','Planilla'], ['prestamos','Préstamos'], ['aguinaldo','Aguinaldo'],
-  ['vacaciones','Vacaciones'], ['personas','Trabajadores'], ['respaldo','Respaldo']
+  ['vacaciones','Vacaciones'], ['personas','Trabajadores'], ['usuarios','Usuarios'], ['respaldo','Respaldo']
 ];
-const EN_CEL = ['inicio','planilla','prestamos','aguinaldo'];
-let actual = 'inicio', semanaSel = E.semanas.length - 1, filtro = '';
+const POR_ROL = {
+  admin: {secciones: SECCIONES.map(s=>s[0]), cel: ['inicio','planilla','prestamos','aguinaldo'], inicio: 'inicio'},
+  encargado: {secciones: ['planilla','personas'], cel: ['planilla','personas'], inicio: 'planilla'}
+};
+const miRol = () => POR_ROL[rol()] || POR_ROL.encargado;
+let actual = 'inicio', semanaSel = 0, filtro = '';
 function pintarNav(){
-  $('marca-l').innerHTML = MARCA; $('marca-t').innerHTML = MARCA;
-  $('nav-l').innerHTML = SECCIONES.map(([k,t]) => `<button ${k===actual?'aria-current="page"':''} onclick="ir('${k}')">${svg(k)}${t}</button>`).join('');
-  const enMas = !EN_CEL.includes(actual);
-  $('nav-c').innerHTML = EN_CEL.map(k => `<button ${k===actual?'aria-current="page"':''} onclick="ir('${k}')">${svg(k)}${SECCIONES.find(s=>s[0]===k)[1]}</button>`).join('')
+  const r = miRol(), secs = SECCIONES.filter(([k]) => r.secciones.includes(k));
+  $('nav-l').innerHTML = secs.map(([k,t]) => `<button ${k===actual?'aria-current="page"':''} onclick="ir('${k}')">${svg(k)}${t}</button>`).join('')
+    + `<button onclick="instalarApp()" ${enApp()?'hidden':''}>${svg('instalar')}Instalar app</button>`
+    + `<button onclick="confirmarSalir()">${svg('salir')}Salir</button>`;
+  $('usuario-l').innerHTML = `<span class="conn" id="conn-l"></span><small>Entró como</small><b>${esc(SESION.usuario.nombre)}</b>`;
+  const enMas = !r.cel.includes(actual);
+  $('nav-c').style.gridTemplateColumns = `repeat(${r.cel.length+1},1fr)`;
+  $('nav-c').innerHTML = r.cel.map(k => `<button ${k===actual?'aria-current="page"':''} onclick="ir('${k}')">${svg(k)}${SECCIONES.find(s=>s[0]===k)[1]}</button>`).join('')
     + `<button ${enMas?'aria-current="page"':''} onclick="abrirMas()">${svg('mas')}Más</button>`;
+  pintarConexion();
 }
-function ir(k){ actual = k; pintarNav(); VISTAS[k](); window.scrollTo(0,0); }
+function ir(k){ if (!miRol().secciones.includes(k)) k = miRol().inicio; actual = k; pintarNav(); VISTAS[k](); window.scrollTo(0,0); }
 function abrirMas(){
-  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><h2 id="hoja-titulo" tabindex="-1" autofocus>Más opciones</h2>${btnCerrar()}</div>
-    <ul class="lista">${SECCIONES.filter(([k])=>!EN_CEL.includes(k)).map(([k,t]) =>
-      `<li><button class="fila" onclick="hoja.close();ir('${k}')"><span class="l1"><span class="nom">${t}</span>${svg('der')}</span></button></li>`).join('')}</ul></div>`;
+  const r = miRol(), extra = SECCIONES.filter(([k]) => r.secciones.includes(k) && !r.cel.includes(k));
+  const fila = (accion, texto, icono) => `<li><button class="fila" onclick="${accion}"><span class="l1"><span class="nom">${texto}</span>${svg(icono)}</span></button></li>`;
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>Más opciones</h2><p>Entró como ${esc(SESION.usuario.nombre)}</p></div>${btnCerrar()}</div>
+    <ul class="lista">${extra.map(([k,t]) => fila(`hoja.close();ir('${k}')`, t, 'der')).join('')}
+      ${enApp() ? '' : fila('instalarApp()', 'Instalar la app en este teléfono', 'instalar')}
+      ${fila('confirmarSalir()', 'Salir', 'salir')}</ul></div>`;
   hoja.showModal();
+}
+// Estado de la conexión: solo se muestra cuando hay algo que decir
+function pintarConexion(){
+  const t = conexion === 'enviando' ? 'Guardando…'
+    : PEND.length ? `Sin señal: ${PEND.length} ${PEND.length===1?'cambio':'cambios'} por enviar`
+    : conexion === 'error' ? 'No se pudo guardar. Se reintentará.' : '';
+  for (const id of ['conn-t','conn-l']) { const el = $(id); if (el){ el.textContent = t; el.dataset.estado = PEND.length && conexion!=='enviando' ? 'pendiente' : conexion; el.hidden = !t; } }
 }
 const btnCerrar = () => `<button class="icono" onclick="hoja.close()" aria-label="Cerrar">${svg('x')}</button>`;
 hoja.addEventListener('click', e => { if (e.target === hoja) hoja.close(); });
@@ -312,14 +419,15 @@ function vInicio(){
   const anio = ps.reduce((a,p)=>a+p.bruto,0), agui = ps.reduce((a,p)=>a+p.brutoAgui/12,0);
   const deuda = Object.values(saldos()).reduce((a,b)=>a+Math.max(0,b),0);
   app(`
-  <div class="titulo"><h1>Hola, Aaron</h1></div>
+  <div class="titulo"><h1>Hola, ${esc(SESION.usuario.nombre)}</h1></div>
   <section class="sobre" aria-label="Pago de la última semana">
     <p>Semana ${s.numero}, del ${fecha(s.inicio)} al ${fecha(s.fin)}, se paga</p>
     <div class="monto num">${fmt(tot)}</div>
     <div class="det"><span>${activos===1?'1 persona trabajó':activos+' personas trabajaron'}</span><span class="num">${horasTxt(cs.reduce((a,c)=>a+c.horas,0))} horas</span></div>
   </section>
-  <div class="acciones"><button class="btn" onclick="semanaSel=${E.semanas.length-1};ir('planilla')">Abrir la planilla de la semana ${s.numero}</button>
+  <div class="acciones"><button class="btn" onclick="semanaSel=${E.semanas.length-1};ir('planilla')">Abrir la semana ${s.numero}</button>
     <button class="btn sec" onclick="formSemanaNueva()">Semana nueva</button></div>
+  ${enApp() ? '' : `<section class="panel instalar">${PINA}<p>Instálela en su teléfono: se abre como app y funciona sin señal.</p><button class="btn sec chico" onclick="instalarApp()">Instalar</button></section>`}
   <section class="panel"><h2>En lo que va del año</h2>
     <dl class="datos num">
       <dt>Pagado en salarios</dt><dd>${fmt(anio)}</dd>
@@ -332,6 +440,7 @@ function vInicio(){
 
 // ===== Planilla =====
 function vPlanilla(){
+  semanaSel = Math.max(0, Math.min(semanaSel, E.semanas.length-1));
   const s = E.semanas[semanaSel], sal = saldos();
   const filas = s.filas.map((f,i) => ({f, i, c: calcFila(f)}));
   const tb = filas.reduce((a,x)=>a+x.c.bruto,0), tr = filas.reduce((a,x)=>a+(+x.f.rebajo||0),0), tn = tb - tr;
@@ -376,8 +485,9 @@ function vPlanilla(){
   </div>`);
 }
 function cambiarSemana(d){ semanaSel = Math.min(E.semanas.length-1, Math.max(0, semanaSel+d)); vPlanilla(); }
-function setH(i,k,v){ E.semanas[semanaSel].filas[i].horas[k] = num(v); guardar(); vPlanilla(); }
-function setF(i,c,v){ E.semanas[semanaSel].filas[i][c] = num(v); guardar(); vPlanilla(); }
+function cambiarFila(i, ajuste){ const s = E.semanas[semanaSel], f = structuredClone(s.filas[i]); ajuste(f); cambiar({t:'fila', semana:s.numero, fila:f}); vPlanilla(); }
+function setH(i,k,v){ cambiarFila(i, f => f.horas[k] = num(v)); }
+function setF(i,c,v){ cambiarFila(i, f => f[c] = num(v)); }
 
 let borrador = null, idxEd = -1;
 function abrirEditor(i){ idxEd = i; borrador = structuredClone(E.semanas[semanaSel].filas[i]); pintarEditor(); hoja.showModal(); }
@@ -402,7 +512,7 @@ function pintarEditor(){
 function paso(k,d){ borrador.horas[k] = Math.max(0, (+borrador.horas[k]||0) + d); pintarEditor(); }
 function guardarEditor(){
   const n = hoja.querySelector('input[placeholder^="Ej."]'); if (n) borrador.nota = n.value;
-  E.semanas[semanaSel].filas[idxEd] = borrador; guardar(); hoja.close(); vPlanilla();
+  cambiar({t:'fila', semana:E.semanas[semanaSel].numero, fila:borrador}); hoja.close(); vPlanilla();
 }
 const semanaVacia = se => se.filas.every(f => f.horas.every(h => !+h));
 function proximaSemana(){
@@ -429,20 +539,20 @@ function formSemanaNueva(){
 function crearSemana(){
   const {u, numero, inicio, fin} = proximaSemana();
   const elegidos = new Set([...hoja.querySelectorAll('.marcas input:checked')].map(c => +c.value));
-  E.semanas.push({numero, inicio, fin, titulo: '',
-    filas: u.filas.filter((f,i) => elegidos.has(i)).map(f => ({nombre:f.nombre, horas:[0,0,0,0,0,0,0], tipo:f.tipo, tarifa:f.tarifa, nota:'', rebajo:0}))});
-  guardar(); hoja.close(); semanaSel = E.semanas.length-1; filtro = ''; ir('planilla');
+  cambiar({t:'semanaNueva', semana:{numero, inicio, fin,
+    filas: u.filas.filter((f,i) => elegidos.has(i)).map(f => ({nombre:f.nombre, horas:[0,0,0,0,0,0,0], tipo:f.tipo, tarifa:f.tarifa, nota:'', rebajo:0}))}});
+  hoja.close(); semanaSel = E.semanas.length-1; filtro = ''; ir('planilla');
 }
 function borrarSemana(){
   const s = E.semanas[E.semanas.length-1];
   if (!semanaVacia(s) || !confirm(`¿Borrar la semana ${s.numero}? No tiene horas anotadas.`)) return;
-  E.semanas.pop(); semanaSel = E.semanas.length-1; guardar(); vPlanilla();
+  cambiar({t:'borrarSemana', numero:s.numero}); semanaSel = E.semanas.length-1; vPlanilla();
 }
 function agregarPersona(){
   hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><h2 id="hoja-titulo" tabindex="-1" autofocus>Agregar trabajador</h2>${btnCerrar()}</div>
     <label class="campo">Nombre<input id="np-n" autocomplete="off"></label>
     <label class="campo">Pago por hora<small>El mínimo 2026 es ${fmt(minHora)}</small><input id="np-t" class="num" inputmode="numeric" value="${Math.ceil(minHora)}"></label>
-    <button class="btn ancho" onclick="const n=$('np-n').value.trim();if(!n)return $('np-n').focus();E.semanas[semanaSel].filas.push({nombre:n,horas:[0,0,0,0,0,0,0],tipo:'hora',tarifa:num($('np-t').value),nota:'',rebajo:0});guardar();hoja.close();vPlanilla()">Agregar a la semana ${E.semanas[semanaSel].numero}</button></div>`;
+    <button class="btn ancho" onclick="const n=$('np-n').value.trim();if(!n)return $('np-n').focus();if(E.semanas[semanaSel].filas.some(f=>f.nombre===n))return alert('Ya hay alguien con ese nombre esta semana.');cambiar({t:'fila',semana:E.semanas[semanaSel].numero,fila:{nombre:n,horas:[0,0,0,0,0,0,0],tipo:'hora',tarifa:num($('np-t').value),nota:'',rebajo:0}});hoja.close();vPlanilla()">Agregar a la semana ${E.semanas[semanaSel].numero}</button></div>`;
   hoja.showModal(); $('np-n').focus();
 }
 
@@ -474,10 +584,10 @@ function formMov(nomCod){
 }
 function addMov(){
   const monto = num($('mv-m').value); if (!monto) return $('mv-m').focus();
-  E.movimientos.push({id: Date.now().toString(36), nombre:$('mv-n').value, tipo:$('mv-t').value, monto, fecha:$('mv-f').value, nota:$('mv-o').value});
-  guardar(); hoja.close(); vPrestamos();
+  cambiar({t:'mov', mov:{id: Date.now().toString(36)+Math.random().toString(36).slice(2,6), nombre:$('mv-n').value, tipo:$('mv-t').value, monto, fecha:$('mv-f').value, nota:$('mv-o').value}});
+  hoja.close(); vPrestamos();
 }
-function delMov(id){ if (confirm('¿Borrar este movimiento?')){ E.movimientos = E.movimientos.filter(m=>m.id!==id); guardar(); vPrestamos(); } }
+function delMov(id){ if (confirm('¿Borrar este movimiento?')){ cambiar({t:'borrarMov', id}); vPrestamos(); } }
 
 // ===== Aguinaldo =====
 function vAguinaldo(){
@@ -494,7 +604,7 @@ function formAjuste(cod){
   const n = decodeURIComponent(cod);
   hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>${esc(n)}</h2><p>Ajuste del aguinaldo</p></div>${btnCerrar()}</div>
     <label class="campo">Monto ganado fuera del Excel<small>Lo pagado del 1 al 25 de diciembre de 2025 y del 27 al 30 de noviembre</small><input id="aj" class="num" inputmode="numeric" value="${+E.ajusteAguinaldo[n]||''}" placeholder="₡0"></label>
-    <button class="btn ancho" onclick="E.ajusteAguinaldo[decodeURIComponent('${cod}')]=num($('aj').value);guardar();hoja.close();vAguinaldo()">Guardar ajuste</button></div>`;
+    <button class="btn ancho" onclick="cambiar({t:'mapa',mapa:'ajusteAguinaldo',nombre:decodeURIComponent('${cod}'),valor:num($('aj').value)});hoja.close();vAguinaldo()">Guardar ajuste</button></div>`;
   hoja.showModal();
 }
 
@@ -511,7 +621,7 @@ function formVac(cod){
   const n = decodeURIComponent(cod);
   hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>${esc(n)}</h2><p>Días de vacaciones ya tomados</p></div>${btnCerrar()}</div>
     <label class="campo">Días tomados<input id="vt" class="num" inputmode="decimal" value="${+E.vacTomadas[n]||''}" placeholder="0"></label>
-    <button class="btn ancho" onclick="E.vacTomadas[decodeURIComponent('${cod}')]=num($('vt').value);guardar();hoja.close();vVacaciones()">Guardar días</button></div>`;
+    <button class="btn ancho" onclick="cambiar({t:'mapa',mapa:'vacTomadas',nombre:decodeURIComponent('${cod}'),valor:num($('vt').value)});hoja.close();vVacaciones()">Guardar días</button></div>`;
   hoja.showModal();
 }
 
@@ -529,26 +639,170 @@ function vPersonas(){
 
 // ===== Respaldo =====
 function vRespaldo(){
+  const viejo = leerJSON(VIEJO);
   app(`<div class="titulo"><h1>Respaldo</h1></div>
-  <section class="panel"><h2>Guarde una copia cada semana</h2><p class="nota">Lo que anota se guarda solo en este teléfono o computadora. Descargue una copia y mándela a su WhatsApp o Drive. En otro aparato, use "Cargar una copia".</p>
+  <section class="panel"><h2>Los datos ya se guardan solos</h2><p class="nota">Todo lo que se anota queda guardado en el servidor y se ve igual en cualquier teléfono. Si quiere, descargue una copia de vez en cuando para tenerla aparte.</p>
     <div style="padding:0 16px 16px;display:flex;flex-direction:column;gap:10px">
       <button class="btn ancho" onclick="exportar()">Descargar copia</button>
-      <label class="btn sec ancho">Cargar una copia<input type="file" accept=".json,application/json" hidden onchange="importar(this.files[0])"></label>
+      <label class="btn sec ancho">Recuperar desde una copia<input type="file" accept=".json,application/json" hidden onchange="importar(this.files[0])"></label>
     </div></section>
-  <section class="panel"><h2>Volver a empezar</h2><p class="nota">Borra todo lo anotado aquí y deja solo los datos del Excel.</p>
-    <div style="padding:0 16px 16px"><button class="btn peligro ancho" onclick="if(confirm('¿Borrar todo lo anotado y volver a los datos del Excel?')){localStorage.removeItem(CLAVE);E=inicial();semanaSel=E.semanas.length-1;ir('inicio')}">Borrar lo anotado</button></div></section>`);
+  ${viejo && viejo.semanas ? `<section class="panel"><h2>Datos anotados antes en este teléfono</h2><p class="nota">Este teléfono tiene ${viejo.semanas.length} semanas guardadas de antes de usar usuarios. Súbalas solo si esos datos son más nuevos que los del servidor: reemplazan todo.</p>
+    <div style="padding:0 16px 16px"><button class="btn peligro ancho" onclick="if(confirm('¿Reemplazar todos los datos del servidor con los de este teléfono?')){cambiar({t:'todo',estado:unirAlias(leerJSON(VIEJO))});semanaSel=E.semanas.length-1;ir('inicio')}">Subir los datos de este teléfono</button></div></section>` : ''}`);
 }
 function bajar(nombre, contenido, tipo){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([contenido],{type:tipo})); a.download = nombre; a.click(); }
-function exportar(){ bajar('copia-planilla-gemelas-'+new Date().toISOString().slice(0,10)+'.json', JSON.stringify(E), 'application/json'); }
-function importar(f){ if(!f) return; const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if(!d.semanas) throw 0; E = unirAlias(d); guardar(); semanaSel = E.semanas.length-1; ir('inicio'); } catch(e){ alert('Ese archivo no es una copia de esta planilla.'); } }; r.readAsText(f); }
+function exportar(){ const {semanas, movimientos, vacTomadas, ajusteAguinaldo} = E; bajar('copia-planilla-gemelas-'+new Date().toISOString().slice(0,10)+'.json', JSON.stringify({semanas, movimientos, vacTomadas, ajusteAguinaldo}), 'application/json'); }
+function importar(f){ if(!f) return; const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if(!d.semanas) throw 0; if(!confirm('¿Reemplazar todos los datos con los de esta copia?')) return; cambiar({t:'todo', estado:unirAlias(d)}); semanaSel = E.semanas.length-1; ir('inicio'); } catch(e){ alert('Ese archivo no es una copia de esta planilla.'); } }; r.readAsText(f); }
 function exportarCSV(){
   const s = E.semanas[semanaSel], l = [['Trabajador',...DIAS_L,'Horas','Tarifa','Bruto','Rebajo','A pagar','Nota'].join(';')];
   s.filas.forEach(f=>{ const c = calcFila(f); l.push([f.nombre,...f.horas,c.horas,f.tarifa,c.bruto,+f.rebajo||0,c.neto,(f.nota||'').replace(/;/g,',')].join(';')); });
   bajar(`planilla-semana-${s.numero}.csv`, '﻿'+l.join('\n'), 'text/csv');
 }
 
-const VISTAS = {inicio:vInicio, planilla:vPlanilla, prestamos:vPrestamos, aguinaldo:vAguinaldo, vacaciones:vVacaciones, personas:vPersonas, respaldo:vRespaldo};
-ir('inicio');
+// ===== Usuarios (administrador) =====
+let USUARIOS = [];
+async function vUsuarios(){
+  app(`<div class="titulo"><h1>Usuarios</h1></div><p class="vacio">Cargando…</p>`);
+  try { USUARIOS = (await api('usuarios')).usuarios; } catch(e){ return app(`<div class="titulo"><h1>Usuarios</h1></div><p class="vacio">${esc(e.message)}</p>`); }
+  if (actual !== 'usuarios') return;
+  const ROL = {admin: 'Administrador: ve y cambia todo', encargado: 'Encargado: solo planilla y trabajadores'};
+  app(`<div class="titulo"><h1>Usuarios</h1></div>
+  <p style="color:var(--tinta2);font-size:var(--t-s);margin-top:4px">Cada persona entra tocando su nombre y escribiendo su PIN de 4 números.</p>
+  <div class="acciones"><button class="btn" onclick="formUsuario()">Agregar usuario</button></div>
+  <div class="panel"><ul class="lista">${USUARIOS.map(u => `<li><button class="fila" onclick="formUsuario('${u.id}')">
+    <span class="l1"><span class="nom">${esc(u.nombre)}${u.id===SESION.usuario.id?' <span class="etq">usted</span>':''}</span>${svg('der')}</span>
+    <span class="l2"><span>${ROL[u.rol]}</span></span></button></li>`).join('')}</ul></div>`);
+}
+function formUsuario(id){
+  const u = USUARIOS.find(x => x.id === id);
+  const pinCampo = (lbl) => `<label class="campo">${lbl}<small>4 números. No use 1234 ni su fecha de nacimiento.</small><input id="us-pin" class="num" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password"></label>`;
+  hoja.innerHTML = u ? `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>${esc(u.nombre)}</h2><p>${u.rol==='admin'?'Administrador':'Encargado'}</p></div>${btnCerrar()}</div>
+      ${pinCampo('PIN nuevo')}<p class="error-txt" id="us-err"></p>
+      <button class="btn ancho" onclick="accionUsuario({accion:'pin', id:'${u.id}', pin:$('us-pin').value})">Cambiar el PIN</button>
+      ${u.id !== SESION.usuario.id ? `<button class="btn peligro ancho" onclick="if(confirm('¿Quitar a ${esc(u.nombre)}? Ya no podrá entrar.'))accionUsuario({accion:'quitar', id:'${u.id}'})">Quitar usuario</button>` : ''}</div>`
+    : `<div class="hoja"><div class="hoja-cab"><h2 id="hoja-titulo" tabindex="-1" autofocus>Agregar usuario</h2>${btnCerrar()}</div>
+      <label class="campo">Nombre<input id="us-nom" autocomplete="off" maxlength="40"></label>
+      <label class="campo">Qué puede hacer<select id="us-rol"><option value="encargado">Encargado: solo planilla y trabajadores</option><option value="admin">Administrador: ve y cambia todo</option></select></label>
+      ${pinCampo('PIN')}<p class="error-txt" id="us-err"></p>
+      <button class="btn ancho" onclick="accionUsuario({accion:'crear', nombre:$('us-nom').value, rol:$('us-rol').value, pin:$('us-pin').value})">Agregar usuario</button></div>`;
+  hoja.showModal();
+}
+async function accionUsuario(datos){
+  if (datos.pin !== undefined && !/^\d{4}$/.test(datos.pin)) return $('us-err').textContent = 'El PIN debe tener 4 números.';
+  try {
+    const r = await api('usuarios', datos);
+    if (r.token){ SESION.token = r.token; escribirJSON(SES, SESION); }
+    hoja.close(); vUsuarios();
+  } catch(e){ $('us-err').textContent = e.message; }
+}
+
+// ===== Instalar como app =====
+let avisoInstalar = null;
+const enApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); avisoInstalar = e; });
+addEventListener('appinstalled', () => { avisoInstalar = null; if (document.body.classList.contains('con-sesion')) ir(actual); });
+async function instalarApp(){
+  if (avisoInstalar){ avisoInstalar.prompt(); await avisoInstalar.userChoice.catch(()=>{}); avisoInstalar = null; return; }
+  const iphone = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><h2 id="hoja-titulo" tabindex="-1" autofocus>Instalar la app</h2>${btnCerrar()}</div>
+    ${iphone ? `<ol class="pasos"><li>Abra esta página en <b>Safari</b>.</li><li>Toque el botón <b>Compartir</b> (el cuadro con la flecha hacia arriba).</li><li>Elija <b>Agregar a inicio</b> y toque <b>Agregar</b>.</li></ol>`
+      : `<ol class="pasos"><li>Abra esta página en <b>Chrome</b>.</li><li>Toque los <b>tres puntos</b> arriba a la derecha.</li><li>Elija <b>Instalar app</b> o <b>Agregar a la pantalla principal</b>.</li></ol>`}
+    <p class="nota-hoja">Después aparece el ícono de la piña en su pantalla, junto a sus otras apps.</p></div>`;
+  hoja.showModal();
+}
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(()=>{});
+
+// ===== Entrar =====
+function pantallaSinSesion(html){
+  document.body.classList.remove('con-sesion'); document.body.classList.add('sin-sesion');
+  app(`<div class="entrada">${MARCA_GRANDE}${html}</div>`);
+}
+async function pantallaEntrada(aviso){
+  pantallaSinSesion(`<p class="vacio">Cargando…</p>`);
+  let inicio;
+  try { inicio = await api('inicio'); }
+  catch(e){ return pantallaSinSesion(`<p class="error-txt">${esc(e.message)}</p><button class="btn ancho" onclick="pantallaEntrada()">Intentar de nuevo</button>`); }
+  if (!inicio.configurado) return pantallaInstalar();
+  pantallaSinSesion(`${aviso ? `<p class="error-txt">${esc(aviso)}</p>` : ''}<h1>¿Quién entra?</h1>
+    <div class="quien">${inicio.usuarios.map(u => `<button class="btn sec" onclick="pantallaPin('${u.id}','${encodeURIComponent(u.nombre)}')">${esc(u.nombre)}</button>`).join('')}</div>`);
+}
+let pinTecleado = '';
+function pantallaPin(id, nomCod){
+  pinTecleado = '';
+  pantallaSinSesion(`<h1>${esc(decodeURIComponent(nomCod))}</h1><p class="sub-entrada">Escriba su PIN</p>
+    <div class="puntos" id="puntos" aria-live="polite">${'<i></i>'.repeat(4)}</div><p class="error-txt" id="pin-err"></p>
+    <div class="teclado">${[1,2,3,4,5,6,7,8,9].map(n=>`<button onclick="tecla('${n}','${id}')">${n}</button>`).join('')}
+      <button class="suave" onclick="pantallaEntrada()" aria-label="Volver">Volver</button><button onclick="tecla('0','${id}')">0</button><button class="suave" onclick="tecla('<','${id}')" aria-label="Borrar">⌫</button></div>`);
+  document.onkeydown = e => { if (/^\d$/.test(e.key)) tecla(e.key, id); else if (e.key === 'Backspace') tecla('<', id); };
+}
+async function tecla(t, id){
+  if (t === '<') pinTecleado = pinTecleado.slice(0,-1); else if (pinTecleado.length < 4) pinTecleado += t;
+  document.querySelectorAll('#puntos i').forEach((p,i) => p.classList.toggle('lleno', i < pinTecleado.length));
+  if (pinTecleado.length < 4) return;
+  const pin = pinTecleado; pinTecleado = '';
+  try {
+    const r = await api('entrar', {id, pin});
+    document.onkeydown = null; SESION = {token: r.token, usuario: r.usuario}; escribirJSON(SES, SESION); arrancar();
+  } catch(e){
+    $('pin-err').textContent = e.message;
+    const p = $('puntos'); p.classList.remove('mal'); void p.offsetWidth; p.classList.add('mal');
+    document.querySelectorAll('#puntos i').forEach(x => x.classList.remove('lleno'));
+  }
+}
+function pantallaInstalar(){
+  const viejo = leerJSON(VIEJO), tiene = viejo && viejo.semanas && viejo.semanas.length;
+  pantallaSinSesion(`<h1>Primera vez</h1><p class="sub-entrada">Cree el usuario del administrador. Necesita el código de instalación.</p>
+    <label class="campo">Código de instalación<input id="in-cod" autocomplete="off" autocapitalize="characters"></label>
+    <label class="campo">Su nombre<input id="in-nom" value="Aaron" maxlength="40"></label>
+    <label class="campo">PIN de 4 números<input id="in-pin" class="num" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password"></label>
+    <label class="campo">Repita el PIN<input id="in-pin2" class="num" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password"></label>
+    <p class="nota-hoja">${tiene ? `Este teléfono tiene ${viejo.semanas.length} semanas anotadas. Se usarán como punto de partida.` : 'Se usarán los datos del Excel (semanas 1 a 48).'}</p>
+    <p class="error-txt" id="in-err"></p>
+    <button class="btn ancho" onclick="instalar()">Crear administrador</button>`);
+}
+async function instalar(){
+  const v = id => $(id).value.trim();
+  if (!/^\d{4}$/.test(v('in-pin'))) return $('in-err').textContent = 'El PIN debe tener 4 números.';
+  if (v('in-pin') !== v('in-pin2')) return $('in-err').textContent = 'Los dos PIN no son iguales.';
+  const viejo = leerJSON(VIEJO);
+  try {
+    const r = await api('instalar', {codigo: v('in-cod'), nombre: v('in-nom'), pin: v('in-pin'), estadoLocal: viejo && viejo.semanas ? unirAlias(viejo) : null});
+    SESION = {token: r.token, usuario: r.usuario}; escribirJSON(SES, SESION); arrancar();
+  } catch(e){ $('in-err').textContent = e.message; }
+}
+function confirmarSalir(){
+  const aviso = PEND.length ? `\n\nOjo: hay ${PEND.length} cambios que todavía no se enviaron por falta de señal. Si sale, se pierden.` : '';
+  if (confirm('¿Salir de la app en este teléfono? Para volver a entrar necesitará su PIN.' + aviso)) salir();
+}
+function salir(aviso){
+  if (hoja.open) hoja.close();
+  try { localStorage.removeItem(SES); localStorage.removeItem(CACHE); } catch(e){}
+  SESION = null; E = null; PEND = [];
+  pantallaEntrada(aviso);
+}
+function mostrarApp(){
+  document.body.classList.remove('sin-sesion'); document.body.classList.add('con-sesion');
+  semanaSel = E.semanas.length - 1; ir(miRol().inicio);
+}
+async function arrancar(){
+  $('marca-l').innerHTML = MARCA; $('marca-t').innerHTML = MARCA;
+  if (!SESION) return pantallaEntrada();
+  const local = cargarLocal();
+  if (local) mostrarApp();
+  try {
+    const r = await api('datos');
+    SESION.usuario = r.usuario; escribirJSON(SES, SESION);
+    if (!PEND.length){ if (local) reemplazarEstado(r.estado, r.version); else { E = r.estado; VERSION = r.version; guardarLocal(); } }
+    if (!local) mostrarApp(); else pintarNav();
+    sincronizar();
+  } catch(e){
+    if (e.status === 401) return salir(e.message);
+    if (!local) pantallaSinSesion(`<p class="error-txt">${esc(e.message)} La primera vez en este teléfono se necesita internet.</p><button class="btn ancho" onclick="arrancar()">Intentar de nuevo</button>`);
+    else { conexion = 'sin-senal'; pintarConexion(); }
+  }
+}
+
+const VISTAS = {inicio:vInicio, planilla:vPlanilla, prestamos:vPrestamos, aguinaldo:vAguinaldo, vacaciones:vVacaciones, personas:vPersonas, usuarios:vUsuarios, respaldo:vRespaldo};
+arrancar();
 </script>
 </body>
 </html>

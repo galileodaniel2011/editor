@@ -1,5 +1,7 @@
-"""Convierte el Excel de planillas semanales (una hoja por semana) a datos.json.
-Uso: python3 importar_excel.py Pagos_Planilla.xlsx ../datos.js
+"""Convierte el Excel de planillas semanales (una hoja por semana) en los datos iniciales del servidor.
+Uso: python3 tools/importar_excel.py Pagos_Planilla.xlsx netlify/datos/semilla.json
+Ese archivo tiene datos personales: no se sube a GitHub (está en .gitignore).
+Solo se usa la primera vez que se instala la app.
 """
 import sys, re, json, datetime as dt
 import openpyxl
@@ -55,11 +57,19 @@ def main(src, dst):
         semanas.append({"numero": i, "inicio": ini.isoformat(),
                         "fin": (ini + dt.timedelta(days=6)).isoformat(),
                         "titulo": ws["A2"].value or ws["A1"].value, "filas": filas})
-    datos = {"finca": "Finca Orgánica Las Gemelas", "ubicacion": "Upala, Alajuela, Costa Rica",
-             "semanas": semanas}
-    with open(dst, "w", encoding="utf-8") as f:
-        f.write("// Generado desde el Excel con tools/importar_excel.py\nwindow.DATOS = ")
-        f.write(json.dumps(datos, ensure_ascii=False) + ";\n")
+    # Saldo de préstamos: el último "debe X" anotado para cada persona
+    ultimo = {}
+    for se in semanas:
+        for f in se["filas"]:
+            ultimo[f["nombre"]] = (f["deuda"], se["fin"])
+    movimientos = [{"id": f"x{i}", "nombre": n, "fecha": fecha, "tipo": "prestamo", "monto": d, "nota": "Saldo según el Excel"}
+                   for i, (n, (d, fecha)) in enumerate((n, v) for n, v in ultimo.items() if v[0])]
+    for se in semanas:
+        se.pop("titulo", None)
+        for f in se["filas"]:
+            f.pop("deuda", None); f["rebajo"] = 0
+    with open(dst, "w", encoding="utf-8") as fh:
+        json.dump({"semanas": semanas, "movimientos": movimientos, "vacTomadas": {}, "ajusteAguinaldo": {}}, fh, ensure_ascii=False)
     print(f"{len(semanas)} semanas, {len(nombres)} colaboradores")
 
 if __name__ == "__main__":

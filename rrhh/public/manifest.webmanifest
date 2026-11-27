@@ -1,0 +1,17 @@
+{
+  "name": "Planilla Las Gemelas",
+  "short_name": "Las Gemelas",
+  "description": "Planilla semanal de la Finca Orgánica Las Gemelas",
+  "lang": "es-CR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#EEF2EA",
+  "theme_color": "#2E5B37",
+  "icons": [
+    { "src": "/iconos/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/iconos/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/iconos/icono-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

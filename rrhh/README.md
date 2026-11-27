@@ -1,27 +1,26 @@
-# RRHH · Finca Orgánica Las Gemelas
+# Planilla · Finca Orgánica Las Gemelas
 
-Primer módulo de la app de la finca: **planilla semanal, préstamos, aguinaldo y vacaciones**.
+App web instalable (PWA) para la planilla semanal, préstamos, aguinaldo y vacaciones.
+Publicada en Netlify: los datos se guardan en el servidor (Netlify Blobs) y cada persona entra con su nombre y un PIN de 4 números.
 
-## Cómo usarla
-1. Descargue esta carpeta `rrhh/` (con `index.html` y `datos.js`).
-2. Abra `index.html` con doble clic (Chrome, Edge o el navegador del celular).
-3. Ya trae cargadas las 48 semanas del Excel (26 dic 2025 al 26 nov 2026).
+## Partes
+- `public/`: la app (un solo `index.html`), el manifiesto, el service worker (funciona sin señal) y los íconos.
+- `netlify/functions/api.mts`: el servidor. Entrar con PIN, guardar cambios y manejar usuarios.
+- `netlify/shared/operaciones.js`: las reglas para cambiar datos. Las usan la app y el servidor.
+- `netlify/datos/semilla.json`: datos iniciales sacados del Excel. **No está en GitHub** porque tiene datos personales.
+- `tools/importar_excel.py`: genera `semilla.json` desde el Excel.
 
-Los cambios se guardan en ese navegador. Use **Respaldo → Descargar respaldo** cada semana.
+## Roles
+- **Administrador**: ve y cambia todo, y crea usuarios.
+- **Encargado**: solo la planilla y la lista de trabajadores.
 
-## Pestañas
-- **Resumen**: totales y alertas (errores del Excel, horas extra, salario mínimo).
-- **Planilla semanal**: horas de viernes a jueves, tarifa, rebajo de préstamo y monto a pagar. "+ Nueva semana" copia la lista de personas.
-- **Colaboradores**: semanas, días, horas y lo pagado a cada uno.
-- **Préstamos y adelantos**: registrar préstamos, adelantos y abonos; ver saldos. Arranca con el último "debe X" anotado en el Excel.
-- **Aguinaldo**: lo ganado del 1 dic al 30 nov ÷ 12.
-- **Vacaciones**: días ganados (12 por cada 50 semanas, proporcional) y su valor.
+## Variables de entorno en Netlify (solo funciones)
+- `SESSION_SECRET`: clave larga y aleatoria para firmar sesiones.
+- `CODIGO_INSTALACION`: código que pide la app la primera vez, para crear al administrador.
 
-## Volver a importar el Excel
-```
-python3 tools/importar_excel.py Pagos_Planilla.xlsx datos.js
-```
-(necesita `pip install openpyxl`)
+## Seguridad
+- Los PIN se guardan cifrados (scrypt). Tras 5 intentos malos, el usuario queda bloqueado 15 minutos.
+- El servidor revisa los permisos de cada cambio, no solo la app.
+- Cambiar el PIN o quitar a un usuario cierra sus sesiones abiertas.
 
-Las reglas (salario mínimo, jornada, recargo de horas extra) están al inicio de `index.html`, en `REGLAS`. Revisarlas cada enero.
-Los montos son orientativos: confirmarlos con un contador o con el MTSS antes de pagar.
+Las reglas legales (salario mínimo, jornada, recargo de horas extra) están al inicio de `public/index.html`, en `REGLAS`. Revisarlas cada enero.
