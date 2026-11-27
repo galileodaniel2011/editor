@@ -15,14 +15,17 @@
   });
   const texto = (v, n) => String(v ?? '').trim().slice(0, n);
   const fechaValida = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? String(v) : '';
-  const UNIDADES = ['cajas', 'frutas', 'kg'], CALIDADES = ['primera', 'segunda', 'rechazo'];
+  const UNIDADES = ['kg', 'cajas', 'frutas'], CALIDADES = ['iqf', 'jugo', 'rechazo'];
+  // Antes se usaba primera/segunda: se convierten a IQF/jugo
+  const calidad = c => ({ primera: 'iqf', segunda: 'jugo' })[c] || (CALIDADES.includes(c) ? c : 'iqf');
   const limpiarLote = l => ({ id: texto(l.id, 40), nombre: texto(l.nombre, 40), sector: texto(l.sector, 40),
     hectareas: Math.max(0, Math.min(10000, num(l.hectareas))), variedad: texto(l.variedad, 40), siembra: fechaValida(l.siembra), activo: l.activo !== false });
   const limpiarCosecha = c => ({ id: texto(c.id, 40), fecha: fechaValida(c.fecha), lote: texto(c.lote, 40),
-    cantidad: Math.max(0, Math.min(1e7, num(c.cantidad))), unidad: UNIDADES.includes(c.unidad) ? c.unidad : 'cajas',
-    calidad: CALIDADES.includes(c.calidad) ? c.calidad : 'primera', nota: texto(c.nota, 200) });
+    cantidad: Math.max(0, Math.min(1e8, num(c.cantidad))), unidad: UNIDADES.includes(c.unidad) ? c.unidad : 'kg',
+    calidad: calidad(c.calidad), nota: texto(c.nota, 200) });
   const limpiarVenta = v => ({ id: texto(v.id, 40), fecha: fechaValida(v.fecha), cliente: texto(v.cliente, 60), lote: texto(v.lote, 40),
-    cantidad: Math.max(0, Math.min(1e7, num(v.cantidad))), unidad: UNIDADES.includes(v.unidad) ? v.unidad : 'cajas',
+    cantidad: Math.max(0, Math.min(1e8, num(v.cantidad))), unidad: UNIDADES.includes(v.unidad) ? v.unidad : 'kg',
+    destino: v.destino === 'jugo' ? 'jugo' : 'iqf', contrato: texto(v.contrato, 40),
     precio: Math.max(0, Math.min(1e8, num(v.precio))), pagada: !!v.pagada, fechaPago: fechaValida(v.fechaPago), nota: texto(v.nota, 200) });
   const UNID_INS = ['L', 'kg', 'mL', 'g', 'unidad'];
   const TIPOS_INS = ['abono', 'plagas', 'enfermedades', 'bioestimulante', 'induccion', 'otro'];
@@ -42,6 +45,7 @@
     induccion: fechaValida(x.induccion), metodo: texto(x.metodo, 80),
     diasACosecha: Math.max(60, Math.min(300, Math.round(num(x.diasACosecha)) || 150)),
     frutasPorCaja: Math.max(1, Math.min(30, Math.round(num(x.frutasPorCaja)) || 8)),
+    pesoFruta: Math.max(0.3, Math.min(5, num(x.pesoFruta) || 1.8)),     // kg promedio por fruta, para estimar la cosecha
     cerrado: !!x.cerrado, fechaCierre: fechaValida(x.fechaCierre), nota: texto(x.nota, 200) });
   const CATEGORIAS_GASTO = ['transporte', 'empaque', 'maquinaria', 'alquiler', 'certificacion', 'mantenimiento', 'otro'];
   const limpiarGasto = x => ({ id: texto(x.id, 40), fecha: fechaValida(x.fecha), lote: texto(x.lote, 40),
@@ -49,6 +53,8 @@
   // Horas de la semana repartidas por lote: { idLote: horas }
   const limpiarReparto = r => Object.fromEntries(Object.entries(r || {}).slice(0, 60)
     .map(([k, v]) => [texto(k, 40), Math.max(0, Math.min(10000, num(v)))]).filter(([k, v]) => k && v > 0));
+  const limpiarContrato = x => ({ id: texto(x.id, 40), cliente: texto(x.cliente, 60), destino: x.destino === 'jugo' ? 'jugo' : 'iqf',
+    precioKg: Math.max(0, Math.min(1e6, num(x.precioKg))), desde: fechaValida(x.desde), hasta: fechaValida(x.hasta), nota: texto(x.nota, 200) });
   // Agrega o reemplaza un registro por id
   const guardarEn = (lista, reg) => { if (!reg.id) return false; const i = lista.findIndex(x => x.id === reg.id); if (i >= 0) lista[i] = reg; else lista.push(reg); return true; };
   const tarifaValida = v => { const n = num(v); return n > 0 && n < 1000 ? n : 4.5; };
@@ -57,14 +63,14 @@
   const PERMISOS = {
     admin: ['fila', 'semanaNueva', 'borrarSemana', 'mov', 'borrarMov', 'mapa', 'todo', 'tarifaHijo', 'ajuste', 'telefono',
             'lote', 'cosecha', 'borrarCosecha', 'venta', 'borrarVenta',
-            'insumo', 'compra', 'borrarCompra', 'bitacora', 'borrarBitacora', 'ciclo', 'borrarCiclo', 'reparto', 'gasto', 'borrarGasto'],
+            'insumo', 'compra', 'borrarCompra', 'bitacora', 'borrarBitacora', 'ciclo', 'borrarCiclo', 'reparto', 'gasto', 'borrarGasto', 'contrato', 'borrarContrato'],
     encargado: ['fila', 'semanaNueva', 'borrarSemana', 'cosecha', 'borrarCosecha', 'bitacora', 'borrarBitacora', 'ciclo', 'reparto']
   };
   function permitido(op, rol) { return !!(PERMISOS[rol] && PERMISOS[rol].includes(op && op.t)); }
 
   // Aplica un cambio sobre el estado. Devuelve true si cambió algo.
   function aplicarOp(E, op) {
-    E.movimientos ||= []; E.vacTomadas ||= {}; E.ajusteAguinaldo ||= {}; E.ajustes ||= {}; E.telefonos ||= {}; E.lotes ||= []; E.cosechas ||= []; E.ventas ||= []; E.insumos ||= []; E.compras ||= []; E.bitacora ||= []; E.ciclos ||= []; E.gastos ||= [];
+    E.movimientos ||= []; E.vacTomadas ||= {}; E.ajusteAguinaldo ||= {}; E.ajustes ||= {}; E.telefonos ||= {}; E.lotes ||= []; E.cosechas ||= []; E.ventas ||= []; E.insumos ||= []; E.compras ||= []; E.bitacora ||= []; E.ciclos ||= []; E.gastos ||= []; E.contratos ||= [];
     switch (op.t) {
       case 'fila': {
         const s = E.semanas.find(x => x.numero === op.semana); if (!s) return false;
@@ -146,6 +152,12 @@
         return guardarEn(E.ciclos, x);
       }
       case 'borrarCiclo': { const n = E.ciclos.length; E.ciclos = E.ciclos.filter(x => x.id !== op.id); return n !== E.ciclos.length; }
+      case 'contrato': {
+        const x = limpiarContrato(op.contrato || {}); if (!x.cliente || !(x.precioKg > 0) || !x.desde) return false;
+        if (x.hasta && x.hasta < x.desde) return false;
+        return guardarEn(E.contratos, x);
+      }
+      case 'borrarContrato': { const n = E.contratos.length; E.contratos = E.contratos.filter(x => x.id !== op.id); return n !== E.contratos.length; }
       case 'reparto': {
         const s = E.semanas.find(x => x.numero === op.semana); if (!s) return false;
         s.reparto = limpiarReparto(op.horas); return true;
@@ -178,6 +190,7 @@
         E.bitacora = (d.bitacora || []).map(limpiarBitacora).filter(x => x.id && x.fecha);
         E.ciclos = (d.ciclos || []).map(limpiarCiclo).filter(x => x.id && x.inicio);
         E.gastos = (d.gastos || []).map(limpiarGasto).filter(x => x.id && x.fecha);
+        E.contratos = (d.contratos || []).map(limpiarContrato).filter(x => x.id && x.cliente);
         E.movimientos = []; (d.movimientos || []).forEach(m => aplicarOp(E, { t: 'mov', mov: m }));
         E.vacTomadas = { ...(d.vacTomadas || {}) }; E.ajusteAguinaldo = { ...(d.ajusteAguinaldo || {}) };
         return true;
