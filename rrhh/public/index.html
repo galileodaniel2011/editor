@@ -101,6 +101,11 @@ body.sin-sesion main{padding:0 16px;max-width:none}
 .instalar svg{flex:none}
 .instalar p{flex:1;font-size:var(--t-s);color:var(--tinta2)}
 /* ===== Piezas ===== */
+.aviso.ok i{background:var(--corona)}
+.caja{border:1px solid var(--linea);border-radius:12px;overflow:hidden}
+dl.caja{margin:0}
+.informe > h2{padding-top:16px}
+@media print{.no-imprimir,.pestanas,.titulo .btn{display:none!important}.informe{border:0}.informe .lista li{break-inside:avoid}}
 .pestanas{display:flex;gap:2px;background:var(--hoja);border:1px solid var(--linea);border-radius:14px;padding:4px;margin:12px 0 4px}
 .pestanas button{flex:1;min-width:0;min-height:44px;border:0;border-radius:10px;background:none;font-weight:600;color:var(--tinta2);cursor:pointer;font-size:14px;letter-spacing:-.2px;padding:0 2px;white-space:nowrap}
 .pestanas button[aria-selected="true"]{background:var(--corona);color:var(--btn-tinta);font-weight:800}
@@ -229,6 +234,7 @@ dialog::backdrop{background:rgba(10,16,8,.55)}
 .campo input,.campo select{height:52px;border-radius:12px;border:1px solid var(--linea);background:var(--fondo);padding:0 14px;font-size:var(--t-m)}
 .dos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 .campo input,.campo select{width:100%;min-width:0}
+.campo input[type=date]{padding:0 8px;font-size:var(--t-s)}
 .total-hoja{display:flex;justify-content:space-between;align-items:baseline;background:var(--pulpa);color:var(--sobre-tinta);border-radius:12px;padding:12px 16px;font-weight:600}
 .total-hoja b{font-size:var(--t-xl)}
 .vacio{padding:28px 16px;text-align:center;color:var(--tinta2)}
@@ -325,7 +331,7 @@ async function refrescar(){
   catch(e){ if (e.status === 401) salir(e.message); else if (e.status === 0){ conexion = 'sin-senal'; pintarConexion(); } }
 }
 function reemplazarEstado(nuevo, version){
-  const CLAVES = ['semanas','movimientos','vacTomadas','ajusteAguinaldo','ajustes','telefonos','lotes','cosechas','ventas'];
+  const CLAVES = ['semanas','movimientos','vacTomadas','ajusteAguinaldo','ajustes','telefonos','lotes','cosechas','ventas','insumos','compras','bitacora'];
   const igual = !!E && CLAVES.every(k => JSON.stringify(nuevo[k]) === JSON.stringify(E[k]));
   E = nuevo; VERSION = version; guardarLocal();
   if (!igual && typeof VISTAS !== 'undefined' && !hoja.open && document.body.classList.contains('con-sesion')) VISTAS[actual]();
@@ -379,6 +385,7 @@ const DIAS_C = ['Vi','Sá','Do','Lu','Ma','Mi','Ju'];
 const DIAS_L = ['Viernes','Sábado','Domingo','Lunes','Martes','Miércoles','Jueves'];
 const MES = ['ene','feb','mar','abr','may','jun','jul','ago','set','oct','nov','dic'];
 const personasTxt = n => `${n} ${n===1?'persona':'personas'}`;
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const fmt2 = n => '₡' + (+n).toLocaleString('es-CR', {maximumFractionDigits: 2});
 const fecha = iso => { const [,m,d] = iso.split('-'); return `${+d} ${MES[+m-1]}`; };
 const diaDe = (iso, k) => { const d = new Date(iso+'T12:00'); d.setDate(d.getDate()+k); return `${d.getDate()} ${MES[d.getMonth()]}`; };
@@ -399,6 +406,7 @@ const ICON = {
   izq:'<path d="M15 5l-7 7 7 7"/>', der:'<path d="M9 5l7 7-7 7"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>',
   siembra:'<path d="M12 21v-9"/><path d="M12 12c0-4 3-7 8-7 0 5-3 7-8 7z"/><path d="M12 15c0-3-2.5-5-7-5 0 4 2.5 5 7 5z"/><path d="M5 21h14"/>',
   cosecha:'<path d="M4 9h16l-1.5 11h-13z"/><path d="M8 9l2-5M16 9l-2-5"/><path d="M9 13v3M12 13v3M15 13v3"/>',
+  organico:'<path d="M5 19c0-8 6-14 15-14 0 9-6 15-14 15"/><path d="M5 19c3-4 6-7 10-9"/>',
   usuarios:'<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.5"/>',
   instalar:'<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/>',
   salir:'<path d="M10 4H5v16h5"/><path d="M15 8l4 4-4 4M19 12H9"/>'
@@ -410,12 +418,12 @@ const MARCA_GRANDE = `<div class="marca marca-grande">${PINA.replace(/width="34"
 
 // ===== Navegación =====
 const SECCIONES = [
-  ['inicio','Inicio'], ['planilla','Planilla'], ['siembra','Siembra'], ['cosecha','Cosecha'], ['prestamos','Préstamos'], ['aguinaldo','Aguinaldo'],
+  ['inicio','Inicio'], ['planilla','Planilla'], ['siembra','Siembra'], ['cosecha','Cosecha'], ['organico','Orgánico'], ['prestamos','Préstamos'], ['aguinaldo','Aguinaldo'],
   ['vacaciones','Vacaciones'], ['personas','Trabajadores'], ['usuarios','Usuarios'], ['respaldo','Respaldo']
 ];
 const POR_ROL = {
   admin: {secciones: SECCIONES.map(s=>s[0]), cel: ['inicio','planilla','siembra','cosecha'], inicio: 'inicio'},
-  encargado: {secciones: ['planilla','siembra','cosecha','personas'], cel: ['planilla','siembra','cosecha','personas'], inicio: 'planilla'}
+  encargado: {secciones: ['planilla','siembra','cosecha','organico','personas'], cel: ['planilla','siembra','cosecha','organico'], inicio: 'planilla'}
 };
 const miRol = () => POR_ROL[rol()] || POR_ROL.encargado;
 let actual = 'inicio', semanaSel = 0, filtro = '';
@@ -702,7 +710,7 @@ function vRespaldo(){
     <div style="padding:0 16px 16px"><button class="btn peligro ancho" onclick="if(confirm('¿Reemplazar todos los datos del servidor con los de este teléfono?')){cambiar({t:'todo',estado:unirAlias(leerJSON(VIEJO))});semanaSel=E.semanas.length-1;ir('inicio')}">Subir los datos de este teléfono</button></div></section>` : ''}`);
 }
 function bajar(nombre, contenido, tipo){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([contenido],{type:tipo})); a.download = nombre; a.click(); }
-function exportar(){ const {semanas, movimientos, vacTomadas, ajusteAguinaldo, ajustes, telefonos, lotes, cosechas, ventas} = E; bajar('copia-planilla-gemelas-'+new Date().toISOString().slice(0,10)+'.json', JSON.stringify({semanas, movimientos, vacTomadas, ajusteAguinaldo, ajustes, telefonos, lotes, cosechas, ventas}), 'application/json'); }
+function exportar(){ const copia = {}; ['semanas','movimientos','vacTomadas','ajusteAguinaldo','ajustes','telefonos','lotes','cosechas','ventas','insumos','compras','bitacora'].forEach(k => copia[k] = E[k]); bajar('copia-planilla-gemelas-'+new Date().toISOString().slice(0,10)+'.json', JSON.stringify(copia), 'application/json'); }
 function importar(f){ if(!f) return; const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if(!d.semanas) throw 0; if(!confirm('¿Reemplazar todos los datos con los de esta copia?')) return; cambiar({t:'todo', estado:unirAlias(d)}); semanaSel = E.semanas.length-1; ir('inicio'); } catch(e){ alert('Ese archivo no es una copia de esta planilla.'); } }; r.readAsText(f); }
 function exportarCSV(){
   const s = E.semanas[semanaSel], l = [['Trabajador',...DIAS_L,'Horas','Tarifa','Hijos sembrados','Pago siembra','Bruto','Rebajo préstamo','Vales','A pagar','Nota'].join(';')];
@@ -1086,6 +1094,203 @@ function guardarLote(id){
   hoja.close(); vCosecha();
 }
 
+// ===== Orgánico: bitácora, insumos e informe para el auditor =====
+const LABORES = ['Siembra','Deshierba','Chapia o guadaña','Carrileo','Fertilización','Inducción floral','Control manual de plagas','Cosecha','Drenajes y caminos','Otra'];
+const TIPO_INS = {abono:'Abono o fertilizante', plagas:'Control de plagas', enfermedades:'Control de enfermedades', bioestimulante:'Bioestimulante', induccion:'Inducción floral', otro:'Otro'};
+const METODOS = ['Bomba de espalda','Tractor o boom','Manual','Al suelo (drench)','Otro'];
+const insumos = () => (E.insumos || []);
+const insumo = id => insumos().find(x => x.id === id);
+const nomIns = id => { const x = insumo(id); return x ? x.nombre : 'Insumo borrado'; };
+const diasEntre = (a, b) => Math.round((new Date(b+'T12:00') - new Date(a+'T12:00')) / 864e5);
+const sumarDias = (iso, n) => { const d = new Date(iso+'T12:00'); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); };
+function existencias(id){
+  const comprado = (E.compras||[]).filter(c => c.insumo === id).reduce((a,c) => a + c.cantidad, 0);
+  const usado = (E.bitacora||[]).filter(b => b.tipo === 'aplicacion' && b.insumo === id).reduce((a,b) => a + b.cantidad, 0);
+  return {comprado, usado, quedan: comprado - usado};
+}
+// Alertas para el auditor: insumos no aprobados y cosechas dentro del período de carencia
+function alertasOrganico(lote, desde, hasta){
+  const al = [], dentro = f => (!desde || f >= desde) && (!hasta || f <= hasta);
+  const aps = (E.bitacora||[]).filter(b => b.tipo === 'aplicacion' && (!lote || b.lote === lote));
+  aps.filter(b => dentro(b.fecha)).forEach(b => { const x = insumo(b.insumo);
+    if (x && !x.aprobado) al.push({grave: true, fecha: b.fecha, texto: `${fecha(b.fecha)}: se aplicó ${x.nombre} en ${nomLote(b.lote)} y no está marcado como aprobado para orgánico.`}); });
+  (E.cosechas||[]).filter(c => (!lote || c.lote === lote) && dentro(c.fecha)).forEach(c => {
+    aps.filter(b => b.lote === c.lote).forEach(b => { const x = insumo(b.insumo); if (!x || !x.carencia) return;
+      const d = diasEntre(b.fecha, c.fecha);
+      if (d >= 0 && d < x.carencia) al.push({grave: false, fecha: c.fecha, texto: `${fecha(c.fecha)}: se cosechó en ${nomLote(c.lote)} ${d} días después de aplicar ${x.nombre}, que pide ${x.carencia} días de espera.`}); }); });
+  return al.sort((a,b) => b.fecha.localeCompare(a.fecha));
+}
+let pestOrg = 'bitacora';
+function pestanasOrg(){
+  const ps = rol() === 'admin' ? [['bitacora','Bitácora'],['insumos','Insumos'],['informe','Informe']] : [['bitacora','Bitácora'],['insumos','Insumos']];
+  return `<div class="pestanas" role="tablist">${ps.map(([k,t]) => `<button role="tab" aria-selected="${k===pestOrg}" onclick="pestOrg='${k}';vOrganico()">${t}</button>`).join('')}</div>`;
+}
+function vOrganico(){
+  if (rol() !== 'admin' && pestOrg === 'informe') pestOrg = 'bitacora';
+  semanaSel = Math.max(0, Math.min(semanaSel, E.semanas.length-1));
+  ({bitacora: vBitacora, insumos: vInsumos, informe: vInforme})[pestOrg]();
+}
+const descBitacora = b => b.tipo === 'aplicacion'
+  ? `${nomIns(b.insumo)}: ${(+b.cantidad).toLocaleString('es-CR')} ${(insumo(b.insumo)||{}).unidad||''}${b.area ? ` en ${b.area.toLocaleString('es-CR')} ha` : ''}`
+  : b.labor;
+function vBitacora(){
+  const s = E.semanas[semanaSel], regs = (E.bitacora||[]).filter(b => enSemana(b.fecha, s)).sort((a,b) => b.fecha.localeCompare(a.fecha));
+  const alertas = alertasOrganico(null, s.inicio, s.fin);
+  app(`<div class="titulo"><h1>Orgánico</h1><button class="btn chico" onclick="formBitacora()">+ Anotar</button></div>
+  ${pestanasOrg()}${selectorSemana('vOrganico')}
+  ${!lotes().length ? `<section class="panel"><h2>Primero hay que crear los lotes</h2><p class="nota">La bitácora se lleva por lote. ${rol()==='admin' ? 'Créelos en Cosecha → Lotes.' : 'Pídale al administrador que los cree.'}</p></section>` : ''}
+  ${alertas.length ? `<section class="panel">${alertas.map(a => `<div class="aviso ${a.grave?'grave':''}"><i></i><div><b>${a.grave ? 'Insumo no aprobado' : 'Cosecha antes del tiempo de espera'}</b><p>${esc(a.texto)}</p></div></div>`).join('')}</section>` : ''}
+  <div class="panel"><ul class="lista">${regs.map(b => `<li><button class="fila" onclick="formBitacora('${b.id}')">
+    <span class="l1"><span class="nom" style="font-size:var(--t-m)">${b.tipo === 'aplicacion' ? '<span class="etq">aplicación</span> ' : ''}${esc(descBitacora(b))}</span></span>
+    <span class="l2"><span>${fecha(b.fecha)}, ${esc(nomLote(b.lote))}${b.responsable ? `, ${esc(b.responsable)}` : ''}</span></span>
+    ${b.motivo || b.nota ? `<span class="l2"><span>${esc([b.motivo, b.nota].filter(Boolean).join('. '))}</span></span>` : ''}</button></li>`).join('')
+    || '<li class="vacio">Nada anotado esta semana. Toque "+ Anotar" para registrar una labor o una aplicación.</li>'}</ul></div>`);
+}
+function formBitacora(id){
+  if (!lotes().length) return alert('Primero hay que crear los lotes (Cosecha → Lotes).');
+  const b = (E.bitacora||[]).find(x => x.id === id) || {fecha: hoyISO(), tipo: 'labor', lote: (lotes().find(l => l.activo) || lotes()[0]).id};
+  const gente = [...new Set(E.semanas[E.semanas.length-1].filas.map(f => f.nombre))].sort((a,c) => a.localeCompare(c,'es'));
+  window.alCambiarSeg = () => { const ap = valorSeg('bi-t') === 'aplicacion'; $('bi-ap').hidden = !ap; $('bi-lb').hidden = ap; avisoInsumo(); };
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><h2 id="hoja-titulo" tabindex="-1" autofocus>${id ? 'Cambiar registro' : 'Anotar en la bitácora'}</h2>${btnCerrar()}</div>
+    ${segmentos('bi-t', [['labor','Labor'],['aplicacion','Aplicación de insumo']], b.tipo)}
+    <div class="dos"><label class="campo">Fecha<input id="bi-f" type="date" value="${b.fecha}"></label>
+    <label class="campo">Lote<select id="bi-l" onchange="avisoInsumo()">${lotes().filter(l => l.activo || l.id === b.lote).map(l => `<option value="${l.id}" ${l.id===b.lote?'selected':''}>${esc(nomLote(l.id))}</option>`).join('')}</select></label></div>
+    <div id="bi-lb" ${b.tipo==='aplicacion'?'hidden':''}><label class="campo">Labor<select id="bi-lab">${LABORES.map(x => `<option ${x===b.labor?'selected':''}>${x}</option>`).join('')}</select></label></div>
+    <div id="bi-ap" ${b.tipo!=='aplicacion'?'hidden':''} style="display:flex;flex-direction:column;gap:14px">
+      ${insumos().length ? `<label class="campo">Insumo<select id="bi-i" onchange="avisoInsumo()">${insumos().filter(x => x.activo || x.id === b.insumo).map(x => `<option value="${x.id}" ${x.id===b.insumo?'selected':''}>${esc(x.nombre)}${x.aprobado ? '' : ' (no aprobado)'}</option>`).join('')}</select></label>
+      <p class="error-txt" id="bi-av" style="text-align:left"></p>
+      <div class="dos"><label class="campo">Cantidad usada<small id="bi-u"></small><input id="bi-c" class="num" inputmode="decimal" value="${b.cantidad||''}" placeholder="0"></label>
+      <label class="campo">Área<small>hectáreas</small><input id="bi-a" class="num" inputmode="decimal" value="${b.area||''}" placeholder="Todo el lote"></label></div>
+      <label class="campo">Método<select id="bi-m">${METODOS.map(x => `<option ${x===b.metodo?'selected':''}>${x}</option>`).join('')}</select></label>
+      <label class="campo">Motivo<input id="bi-mo" value="${esc(b.motivo||'')}" placeholder="Ej. cochinilla, nutrición" maxlength="100"></label>`
+      : `<p class="nota-hoja">Todavía no hay insumos en el catálogo. ${rol()==='admin' ? 'Agréguelos en la pestaña Insumos.' : 'Pídale al administrador que los agregue.'}</p>`}
+    </div>
+    <label class="campo">Quién lo hizo<input id="bi-r" list="bi-gente" value="${esc(b.responsable||'')}" placeholder="Nombre" autocomplete="off"></label>
+    <datalist id="bi-gente">${gente.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    <label class="campo">Nota<input id="bi-n" value="${esc(b.nota||'')}" placeholder="Opcional" maxlength="200"></label>
+    <p class="error-txt" id="bi-err"></p>
+    <button class="btn ancho" onclick="guardarBitacora('${id||''}')">Guardar en la bitácora</button>
+    ${id ? `<button class="btn peligro ancho" onclick="if(confirm('¿Borrar este registro?')){cambiar({t:'borrarBitacora',id:'${id}'});hoja.close();vOrganico()}">Borrar</button>` : ''}</div>`;
+  hoja.showModal(); avisoInsumo();
+}
+function avisoInsumo(){
+  const sel = $('bi-i'); if (!sel) return;
+  const x = insumo(sel.value), l = lotes().find(z => z.id === $('bi-l').value);
+  $('bi-u').textContent = x ? `en ${x.unidad}${x ? ', quedan ' + existencias(x.id).quedan.toLocaleString('es-CR') + ' ' + x.unidad : ''}` : '';
+  $('bi-a').placeholder = l && l.hectareas ? `${l.hectareas.toLocaleString('es-CR')} (todo el lote)` : 'Todo el lote';
+  $('bi-av').textContent = x && !x.aprobado ? 'Ojo: este insumo no está marcado como aprobado para orgánico.' : (x && x.carencia ? `Después de aplicarlo hay que esperar ${x.carencia} días para cosechar este lote.` : '');
+  $('bi-av').style.color = x && !x.aprobado ? 'var(--suelo)' : 'var(--tinta2)';
+}
+function guardarBitacora(id){
+  const tipo = valorSeg('bi-t'), f = $('bi-f').value, lote = $('bi-l').value;
+  if (!f) return $('bi-err').textContent = 'Elija la fecha.';
+  const reg = {id: id || nuevoId(), fecha: f, lote, tipo, responsable: $('bi-r').value, nota: $('bi-n').value};
+  if (tipo === 'aplicacion'){
+    if (!$('bi-i')) return $('bi-err').textContent = 'Primero hay que agregar insumos al catálogo.';
+    const cantidad = num($('bi-c').value); if (!(cantidad > 0)) return $('bi-err').textContent = 'Escriba la cantidad usada.';
+    const l = lotes().find(z => z.id === lote);
+    Object.assign(reg, {insumo: $('bi-i').value, cantidad, area: num($('bi-a').value) || (l && l.hectareas) || 0, metodo: $('bi-m').value, motivo: $('bi-mo').value});
+  } else reg.labor = $('bi-lab').value;
+  cambiar({t:'bitacora', registro: reg}); ir_semana_de(f); hoja.close(); vOrganico();
+}
+function vInsumos(){
+  const admin = rol() === 'admin';
+  app(`<div class="titulo"><h1>Orgánico</h1>${admin ? '<button class="btn chico" onclick="formInsumo()">+ Agregar insumo</button>' : ''}</div>
+  ${pestanasOrg()}
+  <p style="color:var(--tinta2);font-size:var(--t-s);margin:12px 4px 0">Lo que queda de cada insumo es lo comprado menos lo aplicado.${admin ? ' Toque un insumo para ver o anotar compras.' : ''}</p>
+  <div class="panel" style="margin-top:12px"><ul class="lista">${insumos().map(x => { const e = existencias(x.id); return `<li><button class="fila" ${admin ? `onclick="detalleInsumo('${x.id}')"` : 'style="cursor:default"'}>
+    <span class="l1"><span class="nom">${esc(x.nombre)}${x.activo ? '' : ' <span class="etq">inactivo</span>'}</span><span class="pago num ${e.quedan < 0 ? 'debe' : ''}">${(Math.round(e.quedan*10)/10).toLocaleString('es-CR')} ${x.unidad}</span></span>
+    <span class="l2"><span>${TIPO_INS[x.tipo]}${x.ingrediente ? ', ' + esc(x.ingrediente) : ''}</span><span class="${x.aprobado ? '' : 'debe'}">${x.aprobado ? 'Aprobado' : 'No aprobado'}</span></span></button></li>`; }).join('')
+    || `<li class="vacio">Todavía no hay insumos.${admin ? ' Toque "+ Agregar insumo".' : ''}</li>`}</ul></div>`);
+}
+function formInsumo(id){
+  const x = insumo(id) || {tipo: 'abono', unidad: 'L', aprobado: true, activo: true};
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><h2 id="hoja-titulo" tabindex="-1" autofocus>${id ? esc(x.nombre) : 'Agregar insumo'}</h2>${btnCerrar()}</div>
+    <label class="campo">Nombre comercial<input id="in-n" value="${esc(x.nombre||'')}" maxlength="60" placeholder="Ej. Bokashi"></label>
+    <div class="dos"><label class="campo">Tipo<select id="in-t">${Object.entries(TIPO_INS).map(([k,t]) => `<option value="${k}" ${k===x.tipo?'selected':''}>${t}</option>`).join('')}</select></label>
+    <label class="campo">Se mide en<select id="in-u">${['L','kg','mL','g','unidad'].map(u => `<option ${u===x.unidad?'selected':''}>${u}</option>`).join('')}</select></label></div>
+    <div class="dos"><label class="campo">Ingrediente<input id="in-i" value="${esc(x.ingrediente||'')}" maxlength="80" placeholder="Opcional"></label>
+    <label class="campo">Fabricante<input id="in-fa" value="${esc(x.fabricante||'')}" maxlength="60" placeholder="Opcional"></label></div>
+    <label class="marca-p"><input type="checkbox" id="in-a" ${x.aprobado?'checked':''}><span>Aprobado para uso orgánico</span></label>
+    <div class="dos"><label class="campo">N.º de registro<small>ARAO o certificadora</small><input id="in-r" value="${esc(x.registro||'')}" maxlength="60"></label>
+    <label class="campo">Días de espera<small>antes de cosechar</small><input id="in-c" class="num" inputmode="numeric" value="${x.carencia||''}" placeholder="0"></label></div>
+    ${id ? `<label class="marca-p"><input type="checkbox" id="in-ac" ${x.activo?'checked':''}><span>Insumo activo (aparece al anotar)</span></label>` : ''}
+    <p class="error-txt" id="in-err"></p>
+    <button class="btn ancho" onclick="guardarInsumo('${id||''}')">Guardar insumo</button></div>`;
+  hoja.showModal();
+}
+function guardarInsumo(id){
+  const nombre = $('in-n').value.trim(); if (!nombre) return $('in-err').textContent = 'Escriba el nombre.';
+  cambiar({t:'insumo', insumo:{id: id || nuevoId(), nombre, tipo: $('in-t').value, unidad: $('in-u').value, ingrediente: $('in-i').value, fabricante: $('in-fa').value,
+    aprobado: $('in-a').checked, registro: $('in-r').value, carencia: num($('in-c').value), activo: id ? $('in-ac').checked : true}});
+  hoja.close(); vOrganico();
+}
+function detalleInsumo(id){
+  const x = insumo(id), e = existencias(id), cs = (E.compras||[]).filter(c => c.insumo === id).sort((a,b) => b.fecha.localeCompare(a.fecha));
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>${esc(x.nombre)}</h2><p>${TIPO_INS[x.tipo]}${x.registro ? ', registro ' + esc(x.registro) : ''}</p></div>${btnCerrar()}</div>
+    <dl class="datos num caja"><dt>Comprado</dt><dd>${e.comprado.toLocaleString('es-CR')} ${x.unidad}</dd><dt>Aplicado</dt><dd>${e.usado.toLocaleString('es-CR')} ${x.unidad}</dd><dt>Queda</dt><dd class="${e.quedan<0?'debe':''}">${e.quedan.toLocaleString('es-CR')} ${x.unidad}</dd></dl>
+    <button class="btn ancho" onclick="formCompra('${id}')">Anotar compra</button>
+    <ul class="lista caja">${cs.map(c => `<li><button class="fila" onclick="formCompra('${id}','${c.id}')"><span class="l1"><span class="nom" style="font-size:var(--t-m)">${fecha(c.fecha)}: ${c.cantidad.toLocaleString('es-CR')} ${x.unidad}</span><span class="num">${c.costo ? fmt(c.costo) : ''}</span></span>
+      <span class="l2"><span>${esc([c.proveedor, c.factura && 'factura ' + c.factura, c.loteInsumo && 'lote ' + c.loteInsumo].filter(Boolean).join(', ') || 'Sin detalles')}</span></span></button></li>`).join('') || '<li class="vacio">No hay compras anotadas.</li>'}</ul>
+    <button class="btn sec ancho" onclick="formInsumo('${id}')">Cambiar datos del insumo</button></div>`;
+  if (!hoja.open) hoja.showModal();
+}
+function formCompra(idIns, id){
+  const x = insumo(idIns), c = (E.compras||[]).find(z => z.id === id) || {fecha: hoyISO()};
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>${id ? 'Cambiar compra' : 'Anotar compra'}</h2><p>${esc(x.nombre)}</p></div>${btnCerrar()}</div>
+    <div class="dos"><label class="campo">Fecha<input id="cm-f" type="date" value="${c.fecha}"></label>
+    <label class="campo">Cantidad<small>en ${x.unidad}</small><input id="cm-q" class="num" inputmode="decimal" value="${c.cantidad||''}" placeholder="0"></label></div>
+    <label class="campo">Proveedor<input id="cm-p" value="${esc(c.proveedor||'')}" maxlength="60"></label>
+    <div class="dos"><label class="campo">N.º de factura<input id="cm-fa" value="${esc(c.factura||'')}" maxlength="40"></label>
+    <label class="campo">Lote del producto<small>viene en el empaque</small><input id="cm-l" value="${esc(c.loteInsumo||'')}" maxlength="40"></label></div>
+    <label class="campo">Costo total<input id="cm-c" class="num" inputmode="numeric" value="${c.costo||''}" placeholder="₡ (opcional)"></label>
+    <p class="error-txt" id="cm-err"></p>
+    <button class="btn ancho" onclick="guardarCompra('${idIns}','${id||''}')">Guardar compra</button>
+    ${id ? `<button class="btn peligro ancho" onclick="if(confirm('¿Borrar esta compra?')){cambiar({t:'borrarCompra',id:'${id}'});detalleInsumo('${idIns}')}">Borrar</button>` : ''}
+    <button class="btn sec ancho" onclick="detalleInsumo('${idIns}')">Volver</button></div>`;
+}
+function guardarCompra(idIns, id){
+  const cantidad = num($('cm-q').value); if (!(cantidad > 0)) return $('cm-err').textContent = 'Escriba la cantidad.';
+  cambiar({t:'compra', compra:{id: id || nuevoId(), fecha: $('cm-f').value, insumo: idIns, cantidad, proveedor: $('cm-p').value, factura: $('cm-fa').value, loteInsumo: $('cm-l').value, costo: num($('cm-c').value)}});
+  detalleInsumo(idIns); vOrganico();
+}
+let informe = {lote: '', desde: '', hasta: ''};
+function eventosInforme(){
+  const {lote, desde, hasta} = informe, dentro = f => f >= desde && f <= hasta, deLote = x => !lote || x.lote === lote;
+  const ev = [];
+  (E.bitacora||[]).filter(b => deLote(b) && dentro(b.fecha)).forEach(b => ev.push({fecha: b.fecha, lote: b.lote, tipo: b.tipo === 'aplicacion' ? 'Aplicación' : 'Labor',
+    detalle: descBitacora(b) + (b.metodo ? `, ${b.metodo.toLowerCase()}` : '') + (b.motivo ? `. Motivo: ${b.motivo}` : '') + (b.tipo === 'aplicacion' && insumo(b.insumo) && insumo(b.insumo).registro ? `. Registro ${insumo(b.insumo).registro}` : ''), quien: b.responsable}));
+  (E.cosechas||[]).filter(c => deLote(c) && dentro(c.fecha)).forEach(c => ev.push({fecha: c.fecha, lote: c.lote, tipo: 'Cosecha', detalle: `${cant(c.cantidad, c.unidad)}, ${CALID[c.calidad].toLowerCase()}`, quien: ''}));
+  (E.ventas||[]).filter(v => (!lote || v.lote === lote) && dentro(v.fecha)).forEach(v => ev.push({fecha: v.fecha, lote: v.lote, tipo: 'Venta', detalle: `${cant(v.cantidad, v.unidad)} a ${v.cliente}`, quien: ''}));
+  return ev.sort((a,b) => a.fecha.localeCompare(b.fecha));
+}
+function vInforme(){
+  if (!informe.desde){ informe.hasta = hoyISO(); informe.desde = informe.hasta.slice(0,4) + '-01-01'; }
+  const ev = eventosInforme(), al = alertasOrganico(informe.lote || null, informe.desde, informe.hasta);
+  const cuenta = t => ev.filter(e => e.tipo === t).length;
+  app(`<div class="titulo"><h1>Orgánico</h1></div>
+  ${pestanasOrg()}
+  <section class="panel no-imprimir"><div style="padding:16px;display:flex;flex-direction:column;gap:12px">
+    <label class="campo">Lote<select onchange="informe.lote=this.value;vInforme()"><option value="">Todos los lotes</option>${lotes().map(l => `<option value="${l.id}" ${l.id===informe.lote?'selected':''}>${esc(nomLote(l.id))}</option>`).join('')}</select></label>
+    <div class="dos"><label class="campo">Desde<input type="date" value="${informe.desde}" onchange="informe.desde=this.value;vInforme()"></label>
+    <label class="campo">Hasta<input type="date" value="${informe.hasta}" onchange="informe.hasta=this.value;vInforme()"></label></div></div></section>
+  <section class="panel informe">
+    <h2>Informe de trazabilidad: ${esc(informe.lote ? nomLote(informe.lote) : 'todos los lotes')}</h2>
+    <p class="nota">Finca Orgánica Las Gemelas, Upala. Del ${fechaLarga(informe.desde)} al ${fechaLarga(informe.hasta)}.
+      ${plural(cuenta('Labor'),'labor','labores')}, ${plural(cuenta('Aplicación'),'aplicación','aplicaciones')}, ${plural(cuenta('Cosecha'),'cosecha','cosechas')} y ${plural(cuenta('Venta'),'venta','ventas')}.</p>
+    ${al.length ? al.map(a => `<div class="aviso ${a.grave?'grave':''}"><i></i><div><b>${a.grave ? 'Insumo no aprobado' : 'Cosecha antes del tiempo de espera'}</b><p>${esc(a.texto)}</p></div></div>`).join('')
+      : '<div class="aviso ok"><i></i><div><b>Sin alertas</b><p>No hay insumos sin aprobar ni cosechas antes del tiempo de espera en este período.</p></div></div>'}
+    <ul class="lista">${ev.map(e => `<li class="fila" style="cursor:default"><span class="l1"><span class="nom" style="font-size:var(--t-m)">${fecha(e.fecha)} ${e.fecha.slice(0,4)}: ${e.tipo}</span>${informe.lote ? '' : `<span class="num" style="font-weight:600">${esc(nomLote(e.lote))}</span>`}</span>
+      <span class="l2"><span>${esc(e.detalle)}${e.quien ? `. Lo hizo ${esc(e.quien)}` : ''}</span></span></li>`).join('') || '<li class="vacio">No hay registros en este período.</li>'}</ul>
+  </section>
+  <div class="acciones"><button class="btn" onclick="print()">Imprimir o guardar como PDF</button><button class="btn sec" onclick="csvInforme()">Descargar para Excel</button></div>`);
+}
+function csvInforme(){
+  const l = [['Fecha','Lote','Tipo','Detalle','Responsable'].join(';')];
+  eventosInforme().forEach(e => l.push([e.fecha, nomLote(e.lote), e.tipo, e.detalle, e.quien].map(celda).join(';')));
+  bajar(`trazabilidad-${informe.lote ? nomLote(informe.lote).replace(/\W+/g,'-') : 'todos'}-${informe.desde}-a-${informe.hasta}.csv`, '﻿'+l.join('\n'), 'text/csv');
+}
+
 // ===== Comprobantes de pago por WhatsApp =====
 const ENVIADOS = 'gemelas-enviados';
 const claveEnvio = (s, n) => `${s.numero}|${n}`;
@@ -1350,7 +1555,7 @@ async function arrancar(){
   }
 }
 
-const VISTAS = {inicio:vInicio, planilla:vPlanilla, siembra:vSiembra, cosecha:vCosecha, prestamos:vPrestamos, aguinaldo:vAguinaldo, vacaciones:vVacaciones, personas:vPersonas, usuarios:vUsuarios, respaldo:vRespaldo};
+const VISTAS = {inicio:vInicio, planilla:vPlanilla, siembra:vSiembra, cosecha:vCosecha, organico:vOrganico, prestamos:vPrestamos, aguinaldo:vAguinaldo, vacaciones:vVacaciones, personas:vPersonas, usuarios:vUsuarios, respaldo:vRespaldo};
 arrancar();
 </script>
 </body>
