@@ -12,16 +12,16 @@
 :root{
   --fondo:#EEF2EA; --hoja:#FFFFFF; --tinta:#16210F; --tinta2:#4E5A47; --linea:#D3DBCB;
   --corona:#2E5B37; --corona-suave:#DCE8D8; --pulpa:#F2B705; --pulpa-suave:#FCEBB0; --sobre-tinta:#1F1A00;
-  --suelo:#A3391B; --suelo-suave:#F8E1D8;
+  --suelo:#A3391B; --suelo-suave:#F8E1D8; --btn-tinta:#FFFFFF;
   --radio:14px; --tab:68px;
   --t-s:15px; --t-m:17px; --t-l:21px; --t-xl:27px; --t-xxl:40px;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --fondo:#0F160D; --hoja:#18211A; --tinta:#EAF0E4; --tinta2:#A9B5A1; --linea:#2D3A2A;
-  --corona:#8DCB90; --corona-suave:#22331F; --pulpa-suave:#3A3010; --suelo:#F2906F; --suelo-suave:#3B1E15; color-scheme:dark}}
+  --corona:#8DCB90; --corona-suave:#22331F; --pulpa-suave:#3A3010; --suelo:#F2906F; --suelo-suave:#3B1E15; --btn-tinta:#0F160D; color-scheme:dark}}
 :root[data-theme="dark"]{--fondo:#0F160D; --hoja:#18211A; --tinta:#EAF0E4; --tinta2:#A9B5A1; --linea:#2D3A2A;
-  --corona:#8DCB90; --corona-suave:#22331F; --pulpa-suave:#3A3010; --suelo:#F2906F; --suelo-suave:#3B1E15; color-scheme:dark}
+  --corona:#8DCB90; --corona-suave:#22331F; --pulpa-suave:#3A3010; --suelo:#F2906F; --suelo-suave:#3B1E15; --btn-tinta:#0F160D; color-scheme:dark}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--fondo);color:var(--tinta);font-family:"Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:var(--t-m);line-height:1.45}
@@ -91,16 +91,14 @@ main{padding:4px 16px calc(var(--tab) + 28px + env(safe-area-inset-bottom));max-
 .etq{font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--corona-suave);color:var(--corona);vertical-align:middle}
 
 .dias7{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}
-.dias7 span{display:flex;flex-direction:column;align-items:center;padding:4px 0;border-radius:8px;background:var(--fondo);font-size:var(--t-m);font-weight:600}
+.dias7 span{display:flex;flex-direction:column;align-items:center;padding:4px 0;border-radius:8px;background:var(--fondo);font-size:16px;font-weight:600;letter-spacing:-.3px;min-width:0}
 .dias7 span small{font-size:12px;font-weight:400;color:var(--tinta2)}
 .dias7 span.cero{color:var(--tinta2);font-weight:400}
 .dias7 span.extra{background:var(--pulpa-suave);box-shadow:inset 0 0 0 2px var(--pulpa)}
 
 .buscar{width:100%;height:48px;border:1px solid var(--linea);border-radius:12px;background:var(--hoja);padding:0 14px;font-size:var(--t-m)}
 .acciones{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
-.btn{min-height:48px;padding:0 18px;border-radius:12px;border:0;background:var(--corona);color:#fff;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn{color:#0F160D}}
-:root[data-theme="dark"] .btn{color:#0F160D}
+.btn{min-height:48px;padding:0 18px;border-radius:12px;border:0;background:var(--corona);color:var(--btn-tinta);font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .btn.sec{background:var(--hoja);color:var(--corona);border:2px solid var(--corona)}
 .btn.peligro{background:var(--hoja);color:var(--suelo);border:2px solid var(--suelo)}
 .btn.ancho{width:100%}
@@ -342,7 +340,7 @@ function vPlanilla(){
   <div class="semana"><b>Semana ${s.numero}</b><span>del viernes ${fecha(s.inicio)} al jueves ${fecha(s.fin)}</span></div>
   <section class="sobre" aria-label="Total de la semana">
     <p>A pagar esta semana</p><div class="monto num">${fmt(tn)}</div>
-    <div class="det num"><span>${con.length} personas</span><span>${horasTxt(filas.reduce((a,x)=>a+x.c.horas,0))} horas</span>${tr?`<span>Rebajos ${fmt(tr)}</span>`:''}</div>
+    <div class="det num"><span>${filas.filter(x=>x.c.horas>0||x.f.tipo==='fijo').length} personas</span><span>${horasTxt(filas.reduce((a,x)=>a+x.c.horas,0))} horas</span>${tr?`<span>Rebajos ${fmt(tr)}</span>`:''}</div>
   </section>
   <div class="solo-cel">
     <input class="buscar" type="search" placeholder="Buscar trabajador" value="${esc(filtro)}" oninput="filtro=this.value;vPlanilla();const b=document.querySelector('.buscar');b.focus();b.setSelectionRange(b.value.length,b.value.length)" aria-label="Buscar trabajador">
