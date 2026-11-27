@@ -6,6 +6,8 @@ import openpyxl
 
 DIAS = "BCDEFGH"
 INICIO = dt.date(2025, 12, 26)  # viernes, semana 1
+# Nombres distintos que son la misma persona (confirmado por la finca)
+ALIAS = {"Daniel operador": "Daniel G"}
 
 def num(v):
     try: return float(v)
@@ -37,6 +39,7 @@ def main(src, dst):
             nombre = ws[f"A{r}"].value
             if not isinstance(nombre, str): continue
             nombre = nombre.strip()
+            nombre = ALIAS.get(nombre, nombre)
             if not nombre or nombre.upper().startswith(("COLABORADOR", "HORAS", "TOTAL", "PLANILLA", "PROYECTO", "DESGLOCE")):
                 continue
             formula_total = ws[f"I{r}"].value

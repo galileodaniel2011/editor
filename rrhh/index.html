@@ -63,9 +63,19 @@ const fmt = n => '₡' + Math.round(n||0).toLocaleString('es-CR');
 const esc = s => String(s??'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 // ===== Estado: datos del Excel + cambios guardados en este navegador =====
+// Nombres distintos que son la misma persona (confirmado por la finca)
+const ALIAS = {'Daniel operador': 'Daniel G'};
+function unirAlias(s){
+  const n = x => ALIAS[x] || x;
+  s.semanas.forEach(se => se.filas.forEach(f => f.nombre = n(f.nombre)));
+  s.movimientos.forEach(m => m.nombre = n(m.nombre));
+  for (const k of ['vacTomadas','ajusteAguinaldo']) for (const [a,b] of Object.entries(ALIAS))
+    if (s[k] && a in s[k]) { s[k][b] = (s[k][b]||0) + s[k][a]; delete s[k][a]; }
+  return s;
+}
 let E = cargar();
 function cargar(){
-  try { const s = JSON.parse(localStorage.getItem(CLAVE)); if (s && s.semanas) return s; } catch(e){}
+  try { const s = JSON.parse(localStorage.getItem(CLAVE)); if (s && s.semanas) return unirAlias(s); } catch(e){}
   return inicial();
 }
 function inicial(){
@@ -183,7 +193,7 @@ function agregarPersona(){
 
 function v_personal(){
   const ps = personas(), lim = E.semanas[E.semanas.length-1].inicio;
-  app(`<div class="card"><h2>Colaboradores (${ps.length})</h2><p class="mut">Hay nombres que podrían ser la misma persona (ej. "Daniel", "Daniel G", "Daniel operador"). Conviene registrar cédula y un nombre único.</p>
+  app(`<div class="card"><h2>Colaboradores (${ps.length})</h2><p class="mut">"Daniel G" (antes también anotado como "Daniel operador") y "Daniel" son personas distintas. Para evitar confusiones, conviene registrar la cédula de cada uno.</p>
   <div class="tw"><table><thead><tr><th>Nombre</th><th>Semanas</th><th>Días</th><th>Horas</th><th>Horas extra</th><th>Tarifa actual</th><th>Pagado</th><th>Última semana</th></tr></thead><tbody>
   ${ps.map(p=>`<tr><td>${esc(p.nombre)} ${p.ultima>=lim?'<span class="tag">activo</span>':''}</td><td>${p.semanas}</td><td>${p.dias}</td><td>${p.horas}</td><td>${p.extra}</td><td>${p.tipo==='fijo'?fmt(p.tarifa)+'/sem':fmt(p.tarifa)+'/h'}</td><td>${fmt(p.bruto)}</td><td>${p.ultima||'—'}</td></tr>`).join('')}
   </tbody></table></div></div>`);
