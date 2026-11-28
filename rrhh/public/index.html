@@ -216,7 +216,7 @@ dl.caja{margin:0}
   .tabla td:first-child button{border:0;background:none;font-weight:800;cursor:pointer;padding:0;text-align:left}
   .tabla td:first-child button:hover{text-decoration:underline}
   .tabla input{width:50px;height:40px;text-align:right;border:1px solid var(--linea);border-radius:8px;background:var(--fondo);padding:0 5px;font-size:var(--t-s)}
-  .tabla input.m{width:80px}
+  .tabla input.m{width:96px}
   .tabla td.extra input{background:var(--pulpa-suave);border:2px solid var(--pulpa)}
   .tabla tfoot td{position:sticky;bottom:0;font-weight:800;border-top:2px solid var(--tinta);border-bottom:0}
   .tabla .apagar{font-weight:800}
@@ -571,7 +571,7 @@ function vPlanilla(){
     <thead><tr><th>Trabajador</th>${DIAS_L.map((d,k)=>`<th>${d.slice(0,3)}<br><small>${diaDe(s.inicio,k).split(' ')[0]}</small></th>`).join('')}<th>Horas</th><th>Tarifa</th><th>Bruto</th><th>Rebajo</th><th>A pagar</th><th>Debe</th></tr></thead>
     <tbody>${filas.map(({f,i,c}) => `<tr><td><button onclick="abrirEditor(${i})">${esc(f.nombre)}</button>${f.tipo==='fijo'?' <span class="etq">fijo</span>':''}</td>
       ${f.horas.map((h,k)=>`<td><input inputmode="decimal" value="${+h||''}" aria-label="${esc(f.nombre)}, ${DIAS_L[k]}" onchange="setH(${i},${k},this.value)"></td>`).join('')}
-      <td>${horasTxt(c.horas)}</td><td><input class="m" inputmode="numeric" value="${f.tarifa}" aria-label="Tarifa de ${esc(f.nombre)}" onchange="setF(${i},'tarifa',this.value)"></td>
+      <td>${horasTxt(c.horas)}</td><td><input class="m" inputmode="numeric" value="${f.tarifa}" title="${fmt(f.tarifa)} ${f.tipo==='fijo'?'por semana':'por hora'}" aria-label="Tarifa de ${esc(f.nombre)}" onchange="setF(${i},'tarifa',this.value)"><br><small>${f.tipo==='fijo'?'por semana':'por hora'}</small></td>
       <td>${fmt(c.bruto)}</td><td><input class="m" inputmode="numeric" value="${+f.rebajo||''}" placeholder="0" aria-label="Rebajo de ${esc(f.nombre)}" onchange="setF(${i},'rebajo',this.value)"></td>
       <td class="apagar">${fmt(c.neto)}</td><td class="${(sal[f.nombre]||0)>0.5?'debe':''}">${(sal[f.nombre]||0)>0.5?fmt(sal[f.nombre]):''}</td></tr>`).join('')}</tbody>
     <tfoot><tr><td>Total</td><td colspan="7"></td><td>${horasTxt(filas.reduce((a,x)=>a+x.c.horas,0))}</td><td></td><td>${fmt(tb)}</td><td>${tr?fmt(tr):''}</td><td>${fmt(tn)}</td><td></td></tr></tfoot>
