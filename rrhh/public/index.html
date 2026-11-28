@@ -603,6 +603,7 @@ function vPlanilla(){
     ${lotes().length ? `<button class="btn sec" onclick="formReparto()">Horas por lote${Object.keys(s.reparto||{}).length ? ' ✓' : ''}</button>` : ''}
     ${rol()==='admin' ? `<button class="btn" onclick="abrirComprobantes()">Enviar comprobantes</button>` : ''}
     <button class="btn sec" onclick="exportarCSV()">Descargar para Excel</button>
+    <button class="btn" onclick="pdfSemana(this)">Guardar PDF de la semana</button>
     <button class="btn sec" onclick="print()">Imprimir</button>
     ${semanaSel===E.semanas.length-1 && E.semanas.length>1 && semanaVacia(s) ? `<button class="btn peligro" onclick="borrarSemana()">Borrar la semana ${s.numero}</button>` : ''}
   </div>`);
@@ -914,6 +915,53 @@ function exportarCSV(){
   const s = E.semanas[semanaSel], l = [['Trabajador',...DIAS_L,'Horas','Tarifa','Hijos sembrados','Pago siembra','Bruto','Rebajo préstamo','Vales','A pagar','Nota'].join(';')];
   s.filas.forEach(f=>{ const c = calcFila(f, s); l.push([f.nombre,...f.horas,c.horas,f.tarifa,+f.hijos||0,c.siembra,c.bruto,+f.rebajo||0,+f.vales||0,c.neto,(f.nota||'').replace(/;/g,',')].join(';')); });
   bajar(`planilla-semana-${s.numero}.csv`, '﻿'+l.join('\n'), 'text/csv');
+}
+
+// ===== PDF de la semana =====
+function cargarScript(src){ return new Promise((ok, mal) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const x = document.createElement('script'); x.src = src; x.onload = ok; x.onerror = () => mal(new Error('No se pudo cargar el generador de PDF. Revise el internet.')); document.head.appendChild(x); }); }
+const pdfM = n => '¢' + Math.round(+n||0).toLocaleString('en-US').replace(/,/g, ' ');   // la letra del PDF no tiene ₡
+const pdfH = h => (Math.round((+h||0)*10)/10).toString().replace('.', ',');
+async function pdfSemana(btn){
+  const txt = btn.textContent; btn.disabled = true; btn.textContent = 'Armando el PDF…';
+  try {
+    await cargarScript('/lib/jspdf.umd.min.js'); await cargarScript('/lib/jspdf.plugin.autotable.min.js');
+    const s = E.semanas[semanaSel], sal = saldos();
+    const filas = primerosArriba(s.filas.map(f => ({f, c: calcFila(f, s)})), x => x.f.nombre).filter(x => x.c.horas > 0 || x.f.tipo === 'fijo' || x.c.siembra > 0 || x.c.descuentos > 0);
+    const doc = new jspdf.jsPDF({orientation: 'landscape', unit: 'mm', format: 'letter'}), W = doc.internal.pageSize.getWidth();
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.text('Finca Orgánica Las Gemelas', 14, 16);
+    doc.setFontSize(12); doc.text(`Planilla de la semana ${s.numero}`, 14, 23);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    doc.text(`Del viernes ${fechaLarga(s.inicio)} al jueves ${fechaLarga(s.fin)}`, 14, 29);
+    const ahora = new Date(); doc.setTextColor(110);
+    doc.text(`Hecho el ${ahora.toLocaleDateString('es-CR')} a las ${ahora.toLocaleTimeString('es-CR', {hour: '2-digit', minute: '2-digit'})} por ${SESION.usuario.nombre}`, W - 14, 16, {align: 'right'});
+    doc.setTextColor(0);
+    const T = filas.reduce((a, {c}) => ({h: a.h + c.horas, sb: a.sb + c.siembra, b: a.b + c.bruto, r: a.r + (+c.descuentos||0), n: a.n + c.neto}), {h:0, sb:0, b:0, r:0, n:0});
+    const cab = ['Trabajador', ...DIAS_L.map((d, k) => `${d.slice(0,3)} ${diaDe(s.inicio, k).split(' ')[0]}`), 'Horas', 'Tarifa', 'Siembra', 'Bruto', 'Rebajo', 'Vales', 'A pagar', 'Debe'];
+    const cuerpo = filas.map(({f, c}) => [f.nombre, ...f.horas.map(h => +h ? pdfH(h) : '–'), pdfH(c.horas),
+      f.tipo === 'fijo' ? pdfM(f.tarifa) + '/sem' : pdfM(f.tarifa) + '/h', c.siembra ? pdfM(c.siembra) : '', pdfM(c.bruto),
+      +f.rebajo ? pdfM(f.rebajo) : '', +f.vales ? pdfM(f.vales) : '', pdfM(c.neto), (sal[f.nombre]||0) > 0.5 ? pdfM(sal[f.nombre]) : '']);
+    doc.autoTable({startY: 34, head: [cab], body: cuerpo,
+      foot: [['TOTAL', '', '', '', '', '', '', '', pdfH(T.h), '', T.sb ? pdfM(T.sb) : '', pdfM(T.b), '', '', pdfM(T.n), '']],
+      theme: 'grid', showFoot: 'lastPage', styles: {fontSize: 8, cellPadding: 1.6, halign: 'right', lineColor: 200}, columnStyles: {0: {halign: 'left', fontStyle: 'bold'}},
+      headStyles: {fillColor: [46, 94, 62], textColor: 255, halign: 'center'}, footStyles: {fillColor: [235, 240, 230], textColor: 0, fontStyle: 'bold'},
+      didParseCell: d => { if (d.section === 'body' && d.column.index === 14) d.cell.styles.fontStyle = 'bold'; }});
+    let y = doc.lastAutoTable.finalY + 8;
+    doc.setFontSize(11); doc.setFont('helvetica', 'bold');
+    doc.text(`Total a pagar: ${pdfM(T.n)}`, 14, y); doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    doc.text(`${filas.length} personas · ${pdfH(T.h)} horas · Bruto ${pdfM(T.b)} · Descuentos ${pdfM(T.r)}`, 14, y + 6);
+    const notas = filas.filter(({f}) => (f.nota||'').trim() && !/^pagu[eé]\.?$/i.test(f.nota.trim()));
+    if (notas.length){ y += 14; doc.setFont('helvetica', 'bold'); doc.text('Notas', 14, y); doc.setFont('helvetica', 'normal');
+      notas.forEach(({f}) => { y += 5; if (y > doc.internal.pageSize.getHeight() - 20){ doc.addPage(); y = 16; } doc.text(doc.splitTextToSize(`${f.nombre}: ${f.nota}`, W - 28), 14, y); }); }
+    y += 18; if (y > doc.internal.pageSize.getHeight() - 12){ doc.addPage(); y = 30; }
+    doc.line(14, y, 90, y); doc.line(W - 90, y, W - 14, y);
+    doc.setFontSize(9); doc.text('Hecha por', 14, y + 5); doc.text('Revisada por', W - 90, y + 5);
+    const nombre = `Planilla semana ${s.numero} - Las Gemelas.pdf`, blob = doc.output('blob'), archivo = new File([blob], nombre, {type: 'application/pdf'});
+    if (navigator.canShare && navigator.canShare({files: [archivo]}) && matchMedia('(pointer: coarse)').matches){
+      try { await navigator.share({files: [archivo], title: nombre}); } catch(e){ if (e.name !== 'AbortError') bajar(nombre, blob, 'application/pdf'); }
+    } else bajar(nombre, blob, 'application/pdf');
+    aviso('PDF de la semana ' + s.numero + ' listo');
+  } catch(err){ aviso(err.message, true); }
+  finally { btn.disabled = false; btn.textContent = txt; }
 }
 
 // ===== Siembra por destajo =====
