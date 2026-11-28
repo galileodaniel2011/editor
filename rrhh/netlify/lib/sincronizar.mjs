@@ -6,6 +6,26 @@ import { leerExcel, huella, enlaceDescarga, deudasDelExcel, deudaDeNota } from "
 
 const { aplicarOp } = globalThis.Operaciones;
 const almacen = () => getStore({ name: "planilla-gemelas", consistency: "strong" });
+// Salarios acordados que manda la finca (se copian a la ficha si todavía no tiene salario)
+const ACORDADOS = { Oliver: { salario: 1800, unidad: "hora", desde: 49 } };
+// Aplica el salario de la ficha (por hora o por semana) a las semanas desde la indicada
+function aplicarAcordados(est) {
+  let cambio = false;
+  est.fichas ||= {};
+  for (const [n, a] of Object.entries(ACORDADOS)) {
+    const f = est.fichas[n] ||= {};
+    if (!f.salario) { Object.assign(f, a); cambio = true; }
+  }
+  for (const [n, f] of Object.entries(est.fichas)) {
+    if (!f.salario || !["hora", "semana"].includes(f.unidad)) continue;
+    const tipo = f.unidad === "semana" ? "fijo" : "hora";
+    for (const s of est.semanas) {
+      if (s.numero < (f.desde || 0)) continue;
+      for (const x of s.filas) if (x.nombre === n && (x.tipo !== tipo || +x.tarifa !== f.salario)) { x.tipo = tipo; x.tarifa = f.salario; cambio = true; }
+    }
+  }
+  return cambio;
+}
 const huellaApp = s => huella({ filas: s.filas.map(f => ({ ...f, hijos: +f.hijos || 0, vales: +f.vales || 0, nota: f.nota || "" })) });
 
 export async function sincronizarExcel(origen = "automático") {
@@ -62,14 +82,15 @@ export async function sincronizarExcel(origen = "automático") {
     deudas.prestamos.forEach(m => aplicarOp(tmp, { t: "mov", mov: m }));
     if (JSON.stringify(tmp.movimientos) !== JSON.stringify(viejos)) { est.movimientos = tmp.movimientos; deudaCambio = true; }
 
-    if (cambiadas.length || nuevas.length || deudaCambio) {
+    const tarifaCambio = aplicarAcordados(est);
+    if (cambiadas.length || nuevas.length || deudaCambio || tarifaCambio) {
       est.version = (est.version || 0) + 1;
       const w = await st.setJSON("estado", est, { onlyIfMatch: r.etag });
       if (!w.modified) continue;   // alguien guardó al mismo tiempo: se reintenta
     }
     await st.setJSON("excel-huellas", Object.fromEntries(semanasX.map(s => [s.numero, huella(s)])));
     return guardarEstado({ ok: true, semanas: semanasX.length, cambiadas, nuevas, deudas: deudaCambio,
-      mensaje: cambiadas.length || nuevas.length || deudaCambio ? "Se trajeron cambios del Excel." : "Sin cambios en el Excel." });
+      tarifas: tarifaCambio, mensaje: cambiadas.length || nuevas.length || deudaCambio || tarifaCambio ? "Se trajeron cambios del Excel." : "Sin cambios en el Excel." });
   }
   return guardarEstado({ ok: false, mensaje: "La app estaba ocupada. Se intentará de nuevo." });
 }
