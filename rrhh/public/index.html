@@ -377,6 +377,16 @@ function personas(){
   }));
   return Object.values(m).sort((a,b)=>b.bruto-a.bruto);
 }
+// Orden fijo al inicio de las listas (pedido de la finca); los demás siguen en su orden
+const PRIMEROS = ['Jimmy', 'Oliver'];
+const ordenPrimeros = n => { const i = PRIMEROS.indexOf(n); return i < 0 ? PRIMEROS.length : i; };
+const primerosArriba = (lista, nom) => lista.map((x, k) => [x, k]).sort((a, b) => ordenPrimeros(nom(a[0])) - ordenPrimeros(nom(b[0])) || a[1] - b[1]).map(z => z[0]);
+// Salario acordado en la ficha que aplica a una semana (solo por hora o por semana)
+function tarifaAcordada(nombre, numero){
+  const f = (E.fichas||{})[nombre];
+  if (!f || !f.salario || !['hora','semana'].includes(f.unidad) || numero < (f.desde||0)) return null;
+  return {tarifa: f.salario, tipo: f.unidad === 'semana' ? 'fijo' : 'hora'};
+}
 // Ya no trabaja: tiene fecha de salida anotada, o hace más de 2 meses que no se le paga
 const DIAS_SIN_PAGO = 60;
 function salidaDe(p){
@@ -540,7 +550,7 @@ function vInicio(){
 function vPlanilla(){
   semanaSel = Math.max(0, Math.min(semanaSel, E.semanas.length-1));
   const s = E.semanas[semanaSel], sal = saldos();
-  const filas = s.filas.map((f,i) => ({f, i, c: calcFila(f, s)}));
+  const filas = primerosArriba(s.filas.map((f,i) => ({f, i, c: calcFila(f, s)})), x => x.f.nombre);
   const tb = filas.reduce((a,x)=>a+x.c.bruto,0), tr = filas.reduce((a,x)=>a+x.c.descuentos,0), tn = tb - tr;
   const q = filtro.trim().toLowerCase();
   const vis = filas.filter(x => !q || x.f.nombre.toLowerCase().includes(q));
@@ -549,7 +559,8 @@ function vPlanilla(){
     <span class="l1"><span class="nom">${esc(f.nombre)}</span><span class="pago num">${fmt(c.neto)}</span></span>
     <span class="dias7 num">${f.horas.map((h,k)=>`<span class="${+h?'':'cero'}"><small>${DIAS_C[k]}</small>${+h?horasTxt(+h):'–'}</span>`).join('')}</span>
     <span class="l2 num"><span>${f.tipo==='fijo' ? 'Pago fijo semanal' : `${horasTxt(c.horas)} h a ${fmt(f.tarifa)}`}${+f.hijos?`, siembra ${fmt(c.siembra)}`:''}${c.descuentos?`, descuentos ${fmt(c.descuentos)}`:''}</span>
-      ${(sal[f.nombre]||0)>0.5 ? `<span class="debe">Debe ${fmt(sal[f.nombre])}</span>` : ''}</span></button></li>`;
+      ${(sal[f.nombre]||0)>0.5 ? `<span class="debe">Debe ${fmt(sal[f.nombre])}</span>` : ''}</span>
+    ${(() => { const a = tarifaAcordada(f.nombre, s.numero); return a && (a.tarifa !== +f.tarifa || a.tipo !== f.tipo) ? `<span class="l2"><span class="debe">⚠ Lo acordado es ${fmt(a.tarifa)} ${a.tipo==='fijo'?'por semana':'por hora'}. Corríjalo en el Excel.</span></span>` : ''; })()}</button></li>`;
   app(`
   <div class="titulo"><h1>Planilla</h1><button class="btn sec chico" onclick="formSemanaNueva()">+ Semana nueva</button></div>
   ${rol()==='admin' ? `<div class="barra-excel">${botonExcel()}</div>` : ''}
@@ -649,7 +660,7 @@ function crearSemana(){
   const {u, numero, inicio, fin} = proximaSemana();
   const elegidos = new Set([...hoja.querySelectorAll('.marcas input:checked')].map(c => +c.value));
   cambiar({t:'semanaNueva', semana:{numero, inicio, fin,
-    filas: u.filas.filter((f,i) => elegidos.has(i)).map(f => ({nombre:f.nombre, horas:[0,0,0,0,0,0,0], tipo:f.tipo, tarifa:f.tarifa, nota:'', rebajo:0}))}});
+    filas: u.filas.filter((f,i) => elegidos.has(i)).map(f => { const a = tarifaAcordada(f.nombre, numero); return {nombre:f.nombre, horas:[0,0,0,0,0,0,0], tipo:a ? a.tipo : f.tipo, tarifa:a ? a.tarifa : f.tarifa, nota:'', rebajo:0}; })}});
   hoja.close(); semanaSel = E.semanas.length-1; filtro = ''; ir('planilla');
 }
 function borrarSemana(){
@@ -737,7 +748,7 @@ function formVac(cod){
 // ===== Trabajadores =====
 function vPersonas(){
   const ps = personas(), fichas = E.fichas || {};
-  const act = ps.filter(p => !salidaDe(p)), ant = ps.filter(p => salidaDe(p)).sort((a,b) => (b.ultima||'').localeCompare(a.ultima||''));
+  const act = primerosArriba(ps.filter(p => !salidaDe(p)), p => p.nombre), ant = ps.filter(p => salidaDe(p)).sort((a,b) => (b.ultima||'').localeCompare(a.ultima||''));
   const admin = rol() === 'admin';
   const fila = p => { const f = fichas[p.nombre] || {}, falta = admin && !f.cedula;
     const dentro = `<span class="l1"><span class="nom">${esc(p.nombre)}${falta ? ' <span class="etq">faltan datos</span>' : ''}</span>${admin ? svg('der') : ''}</span>
@@ -769,7 +780,7 @@ function vFicha(cod){
     <dl class="datos caja">
       ${d('Fecha de ingreso', ingreso ? fechaLarga(ingreso) + (f.ingreso ? '' : ' <small>(según el Excel)</small>') : '')}
       ${d('Tiempo en la finca', ingreso ? tiempoEntre(ingreso, (salidaDe(p)||{}).fecha || hoy) : '')}
-      ${d('Salario acordado', f.salario ? `${fmt(f.salario)} ${UNIDAD[f.unidad]}` : '')}
+      ${d('Salario acordado', f.salario ? `${fmt(f.salario)} ${UNIDAD[f.unidad]}${f.desde ? ` desde la semana ${f.desde}` : ''}` : '')}
       ${d('Pago en el Excel', p.tarifa ? `${fmt(p.tarifa)} ${p.tipo === 'fijo' ? 'por semana' : 'por hora'}` : '')}
       ${d('Forma de pago', PAGO[f.pago])}
       ${d('Banco', esc(f.banco))}${d('Cuenta o IBAN', esc(f.cuenta))}
@@ -807,6 +818,7 @@ function formFicha(cod){
     <label class="campo">Fecha de ingreso${!f.ingreso && p.primera ? `<small>el Excel dice ${fechaLarga(p.primera)}</small>` : ''}<input id="fi-ingreso" type="date" value="${f.ingreso || ''}"></label>
     <div class="dos"><label class="campo">Salario acordado<input id="fi-salario" class="num" inputmode="decimal" value="${f.salario || ''}" placeholder="₡"></label>
     <label class="campo">Cada<select id="fi-unidad">${Object.entries(UNIDAD).map(([k,t]) => `<option value="${k}" ${k===(f.unidad||'hora')?'selected':''}>${t.replace('por ','')}</option>`).join('')}</select></label></div>
+    <label class="campo">Desde la semana<small>déjelo vacío si es desde siempre</small><input id="fi-desde" class="num" inputmode="numeric" value="${f.desde || ''}" placeholder="—"></label>
     <label class="campo">Forma de pago${sel('fi-pago', PAGO, f.pago)}</label>
     <div class="dos"><label class="campo">Banco<input id="fi-banco" value="${v('banco')}"></label>
     <label class="campo">Cuenta o IBAN<input id="fi-cuenta" value="${v('cuenta')}"></label></div>
@@ -830,7 +842,7 @@ function guardarFicha(cod){
   const n = decodeURIComponent(cod), val = k => $('fi-'+k).value.trim(), tel = val('tel').replace(/\D/g,'');
   if (tel && tel.length !== 8) return alert('El WhatsApp debe tener 8 números.');
   const ficha = {}; ['puesto','ingreso','unidad','pago','banco','cuenta','asegurado','cedula','nacimiento','direccion','emergencia','emergenciaTel','notas','salida','motivoSalida'].forEach(k => ficha[k] = val(k));
-  ficha.salario = num(val('salario')); if (val('ccss')) ficha.ccss = val('ccss') === 'si';
+  ficha.salario = num(val('salario')); ficha.desde = num(val('desde')); if (val('ccss')) ficha.ccss = val('ccss') === 'si';
   cambiar({t:'ficha', nombre:n, ficha});
   if (tel !== ((E.telefonos||{})[n] || '')) cambiar({t:'telefono', nombre:n, valor:tel});
   hoja.close(); vPersonas(); vFicha(cod); aviso('Datos guardados');

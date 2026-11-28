@@ -56,7 +56,7 @@
     for (const k of ['nacimiento', 'ingreso', 'salida']) { const v = fechaOk(f[k]); if (v) x[k] = v; }
     if (['efectivo', 'sinpe', 'transferencia'].includes(f.pago)) x.pago = f.pago;
     if (f.ccss === true || f.ccss === false) x.ccss = f.ccss;
-    if (+f.salario > 0) { x.salario = Math.round(+f.salario * 100) / 100; x.unidad = ['hora', 'dia', 'semana', 'mes'].includes(f.unidad) ? f.unidad : 'hora'; }
+    if (+f.salario > 0) { x.salario = Math.round(+f.salario * 100) / 100; x.unidad = ['hora', 'dia', 'semana', 'mes'].includes(f.unidad) ? f.unidad : 'hora'; if (+f.desde >= 1) x.desde = Math.min(999, Math.floor(+f.desde)); }
     return x;
   }
   const limpiarGasto = x => ({ id: texto(x.id, 40), fecha: fechaValida(x.fecha), lote: texto(x.lote, 40),
