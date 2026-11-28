@@ -101,6 +101,10 @@ body.sin-sesion main{padding:0 16px;max-width:none}
 .instalar svg{flex:none}
 .instalar p{flex:1;font-size:var(--t-s);color:var(--tinta2)}
 /* ===== Piezas ===== */
+.barra-excel{display:flex;justify-content:flex-end;margin-top:8px}
+#aviso-flotante{position:fixed;left:16px;right:16px;bottom:calc(var(--tab) + 16px + env(safe-area-inset-bottom));z-index:20;background:var(--corona);color:var(--btn-tinta);padding:14px 16px;border-radius:14px;font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:560px;margin:0 auto}
+#aviso-flotante.malo{background:var(--suelo);color:#fff}
+@media (min-width:900px){#aviso-flotante{bottom:24px;left:248px}}
 .etq.etq-inducir,.etq.etq-atrasada{background:var(--suelo-suave);color:var(--suelo)}
 .etq.etq-cosecha{background:var(--pulpa-suave);color:var(--sobre-tinta)}
 .etq.etq-cerrado{background:var(--fondo);color:var(--tinta2)}
@@ -499,7 +503,7 @@ function vInicio(){
   const anio = ps.reduce((a,p)=>a+p.bruto,0), agui = ps.reduce((a,p)=>a+p.brutoAgui/12,0);
   const deuda = Object.values(saldos()).reduce((a,b)=>a+Math.max(0,b),0);
   app(`
-  <div class="titulo"><h1>Hola, ${esc(SESION.usuario.nombre)}</h1></div>
+  <div class="titulo"><h1>Hola, ${esc(SESION.usuario.nombre)}</h1>${botonExcel()}</div>
   <section class="sobre" aria-label="Pago de la última semana">
     <p>Semana ${s.numero}, del ${fecha(s.inicio)} al ${fecha(s.fin)}, se paga</p>
     <div class="monto num">${fmt(tot)}</div>
@@ -535,6 +539,7 @@ function vPlanilla(){
       ${(sal[f.nombre]||0)>0.5 ? `<span class="debe">Debe ${fmt(sal[f.nombre])}</span>` : ''}</span></button></li>`;
   app(`
   <div class="titulo"><h1>Planilla</h1><button class="btn sec chico" onclick="formSemanaNueva()">+ Semana nueva</button></div>
+  ${rol()==='admin' ? `<div class="barra-excel">${botonExcel()}</div>` : ''}
   <div class="semana">
     <button class="icono" onclick="cambiarSemana(-1)" ${semanaSel===0?'disabled':''} aria-label="Semana anterior">${svg('izq')}</button>
     <div class="semana-txt"><b>Semana ${s.numero}</b><span>del viernes ${fecha(s.inicio)} al jueves ${fecha(s.fin)}</span></div>
@@ -743,6 +748,25 @@ function vRespaldo(){
   ${viejo && viejo.semanas ? `<section class="panel"><h2>Datos anotados antes en este teléfono</h2><p class="nota">Este teléfono tiene ${viejo.semanas.length} semanas guardadas de antes de usar usuarios. Súbalas solo si esos datos son más nuevos que los del servidor: reemplazan todo.</p>
     <div style="padding:0 16px 16px"><button class="btn peligro ancho" onclick="if(confirm('¿Reemplazar todos los datos del servidor con los de este teléfono?')){cambiar({t:'todo',estado:unirAlias(leerJSON(VIEJO))});semanaSel=E.semanas.length-1;ir('inicio')}">Subir los datos de este teléfono</button></div></section>` : ''}`);
   pintarExcel(false);
+}
+// Botón para traer los cambios del Excel en el momento (solo administrador)
+const botonExcel = () => rol() === 'admin' ? `<button class="btn sec chico" onclick="actualizarExcel(this)">↻ Actualizar del Excel</button>` : '';
+async function actualizarExcel(btn){
+  const txt = btn.textContent; btn.disabled = true; btn.textContent = 'Leyendo el Excel…';
+  try {
+    const r = await api('excel', {accion: 'leer'}), e = r.estado || {};
+    await refrescar();
+    const det = [(e.cambiadas||[]).length ? 'semanas actualizadas: ' + e.cambiadas.join(', ') : '', (e.nuevas||[]).length ? 'semanas nuevas: ' + e.nuevas.join(', ') : '', e.deudas ? 'deudas y rebajos ajustados' : ''].filter(Boolean).join('; ');
+    aviso(e.ok ? `${e.mensaje}${det ? ' (' + det + ')' : ''}` : (e.mensaje || 'No se pudo leer el Excel.'), !e.ok);
+  } catch(err){ aviso(err.message, true); }
+  finally { btn.disabled = false; btn.textContent = txt; }
+}
+// Aviso corto abajo de la pantalla
+function aviso(texto, malo){
+  let el = document.getElementById('aviso-flotante');
+  if (!el){ el = document.createElement('div'); el.id = 'aviso-flotante'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  el.textContent = texto; el.className = malo ? 'malo' : ''; el.hidden = false;
+  clearTimeout(el._t); el._t = setTimeout(() => el.hidden = true, 6000);
 }
 const haceCuanto = iso => { const m = Math.round((Date.now() - new Date(iso)) / 60000);
   return m < 1 ? 'hace un momento' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m/60)} h` : `hace ${Math.round(m/1440)} días`; };
