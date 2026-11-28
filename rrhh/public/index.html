@@ -377,6 +377,16 @@ function personas(){
   }));
   return Object.values(m).sort((a,b)=>b.bruto-a.bruto);
 }
+// Ya no trabaja: tiene fecha de salida anotada, o hace más de 2 meses que no se le paga
+const DIAS_SIN_PAGO = 60;
+function salidaDe(p){
+  const f = (E.fichas||{})[p.nombre] || {};
+  if (f.salida) return {fecha: f.salida, auto: false};
+  const ref = E.semanas[E.semanas.length-1].fin;
+  if (!p.ultima) return {fecha: '', auto: true};
+  const dias = (new Date(ref+'T12:00') - new Date(p.ultima+'T12:00')) / 864e5;
+  return dias > DIAS_SIN_PAGO ? {fecha: p.ultima, auto: true} : null;
+}
 // Saldo del préstamo de una persona al cerrar una semana (para el comprobante)
 function saldoHasta(nombre, idx){
   const fin = E.semanas[idx].fin;
@@ -726,18 +736,17 @@ function formVac(cod){
 
 // ===== Trabajadores =====
 function vPersonas(){
-  const ps = personas(), lim = E.semanas[E.semanas.length-1].inicio, fichas = E.fichas || {};
-  const fuera = p => (fichas[p.nombre]||{}).salida;
-  const act = ps.filter(p => p.ultima>=lim && !fuera(p)), ant = ps.filter(p => !(p.ultima>=lim) || fuera(p));
+  const ps = personas(), fichas = E.fichas || {};
+  const act = ps.filter(p => !salidaDe(p)), ant = ps.filter(p => salidaDe(p)).sort((a,b) => (b.ultima||'').localeCompare(a.ultima||''));
   const admin = rol() === 'admin';
   const fila = p => { const f = fichas[p.nombre] || {}, falta = admin && !f.cedula;
     const dentro = `<span class="l1"><span class="nom">${esc(p.nombre)}${falta ? ' <span class="etq">faltan datos</span>' : ''}</span>${admin ? svg('der') : ''}</span>
-    <span class="l2 num"><span>${esc(f.puesto || 'Sin puesto')}</span><span>${f.salida ? 'Salió el ' + fechaLarga(f.salida) : (f.ingreso || p.primera) ? 'Desde ' + fechaLarga(f.ingreso || p.primera) : ''}</span></span>`;
+    <span class="l2 num"><span>${esc(f.puesto || 'Sin puesto')}</span><span>${(() => { const sa = salidaDe(p); return sa ? (sa.fecha ? (sa.auto ? 'Último pago ' : 'Salió el ') + fechaLarga(sa.fecha) : 'Sin pagos') : (f.ingreso || p.primera) ? 'Desde ' + fechaLarga(f.ingreso || p.primera) : ''; })()}</span></span>`;
     return admin ? `<li><button class="fila" onclick="vFicha('${encodeURIComponent(p.nombre)}')" aria-label="Datos de ${esc(p.nombre)}">${dentro}</button></li>` : `<li class="fila" style="cursor:default">${dentro}</li>`; };
   app(`<div class="titulo"><h1>Trabajadores</h1></div>
   <p style="color:var(--tinta2);font-size:var(--t-s);margin-top:4px">"Daniel G" y "Daniel" son personas distintas.${admin ? ' Toque un nombre para ver y completar todos sus datos.' : ''}</p>
   <h2 class="grupo">Trabajando ahora (${act.length})</h2><div class="panel"><ul class="lista">${act.map(fila).join('')}</ul></div>
-  ${ant.length ? `<h2 class="grupo">Ya no trabajan o no vinieron esta semana (${ant.length})</h2><div class="panel"><ul class="lista">${ant.map(fila).join('')}</ul></div>` : ''}`);
+  ${ant.length ? `<h2 class="grupo">Ya no trabajan (${ant.length})</h2><p style="color:var(--tinta2);font-size:var(--t-s);margin:-4px 0 8px">Se pasan aquí solos cuando tienen más de 2 meses sin pago, o cuando se anota su fecha de salida.</p><div class="panel"><ul class="lista">${ant.map(fila).join('')}</ul></div>` : ''}`);
 }
 // ===== Expediente del trabajador =====
 const UNIDAD = {hora: 'por hora', dia: 'por día', semana: 'por semana', mes: 'por mes'};
@@ -755,16 +764,17 @@ function vFicha(cod){
   const ingreso = f.ingreso || p.primera, vac = Math.max(0, Math.round(p.semanas*REGLAS.diasVacPorSemana*10)/10 - (+E.vacTomadas[n]||0));
   const deuda = saldos()[n] || 0, agui = (p.brutoAgui + (+E.ajusteAguinaldo[n]||0)) / 12;
   const d = (t, v) => v ? `<dt>${t}</dt><dd>${v}</dd>` : '';
-  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>${esc(n)}</h2><p>${esc(f.puesto || 'Sin puesto anotado')}${f.salida ? ' · ya no trabaja' : ''}</p></div>${btnCerrar()}</div>
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>${esc(n)}</h2><p>${esc(f.puesto || 'Sin puesto anotado')}${salidaDe(p) ? ' · ya no trabaja' : ''}</p></div>${btnCerrar()}</div>
     <h3 class="sub">Trabajo</h3>
     <dl class="datos caja">
       ${d('Fecha de ingreso', ingreso ? fechaLarga(ingreso) + (f.ingreso ? '' : ' <small>(según el Excel)</small>') : '')}
-      ${d('Tiempo en la finca', ingreso ? tiempoEntre(ingreso, f.salida || hoy) : '')}
+      ${d('Tiempo en la finca', ingreso ? tiempoEntre(ingreso, (salidaDe(p)||{}).fecha || hoy) : '')}
       ${d('Salario acordado', f.salario ? `${fmt(f.salario)} ${UNIDAD[f.unidad]}` : '')}
       ${d('Pago en el Excel', p.tarifa ? `${fmt(p.tarifa)} ${p.tipo === 'fijo' ? 'por semana' : 'por hora'}` : '')}
       ${d('Forma de pago', PAGO[f.pago])}
       ${d('Banco', esc(f.banco))}${d('Cuenta o IBAN', esc(f.cuenta))}
       ${d('CCSS', f.ccss === true ? 'Asegurado' + (f.asegurado ? ' · ' + esc(f.asegurado) : '') : f.ccss === false ? 'No asegurado' : '')}
+      ${(() => { const sa = salidaDe(p); return sa && sa.auto && sa.fecha ? d('Último pago', fechaLarga(sa.fecha) + ' <small>(más de 2 meses sin pago)</small>') : ''; })()}
       ${d('Fecha de salida', f.salida ? fechaLarga(f.salida) : '')}${d('Motivo de salida', esc(f.motivoSalida))}
     </dl>
     <h3 class="sub">Este año</h3>
