@@ -382,10 +382,19 @@ const PRIMEROS = ['Jimmy', 'Oliver'];
 const ordenPrimeros = n => { const i = PRIMEROS.indexOf(n); return i < 0 ? PRIMEROS.length : i; };
 const primerosArriba = (lista, nom) => lista.map((x, k) => [x, k]).sort((a, b) => ordenPrimeros(nom(a[0])) - ordenPrimeros(nom(b[0])) || a[1] - b[1]).map(z => z[0]);
 // Salario acordado en la ficha que aplica a una semana (solo por hora o por semana)
+const ACORDADOS = {Oliver: {salario: 1800, unidad: 'hora', desde: 49}};   // igual que en el servidor
 function tarifaAcordada(nombre, numero){
-  const f = (E.fichas||{})[nombre];
+  const fi = (E.fichas||{})[nombre], f = fi && fi.salario ? fi : ACORDADOS[nombre];
   if (!f || !f.salario || !['hora','semana'].includes(f.unidad) || numero < (f.desde||0)) return null;
   return {tarifa: f.salario, tipo: f.unidad === 'semana' ? 'fijo' : 'hora'};
+}
+// Corrige en la planilla las tarifas que no coinciden con lo acordado
+function corregirTarifas(){
+  if (!['admin','encargado'].includes(rol())) return;
+  E.semanas.forEach(s => s.filas.forEach(f => {
+    const a = tarifaAcordada(f.nombre, s.numero);
+    if (a && (a.tarifa !== +f.tarifa || a.tipo !== f.tipo)) cambiar({t:'fila', semana:s.numero, fila:{...f, tipo:a.tipo, tarifa:a.tarifa}});
+  }));
 }
 // Ya no trabaja: tiene fecha de salida anotada, o hace más de 2 meses que no se le paga
 const DIAS_SIN_PAGO = 60;
@@ -548,6 +557,7 @@ function vInicio(){
 
 // ===== Planilla =====
 function vPlanilla(){
+  corregirTarifas();
   semanaSel = Math.max(0, Math.min(semanaSel, E.semanas.length-1));
   const s = E.semanas[semanaSel], sal = saldos();
   const filas = primerosArriba(s.filas.map((f,i) => ({f, i, c: calcFila(f, s)})), x => x.f.nombre);
@@ -781,8 +791,8 @@ function vFicha(cod){
     <dl class="datos caja">
       ${d('Fecha de ingreso', ingreso ? fechaLarga(ingreso) + (f.ingreso ? '' : ' <small>(según el Excel)</small>') : '')}
       ${d('Tiempo en la finca', ingreso ? tiempoEntre(ingreso, (salidaDe(p)||{}).fecha || hoy) : '')}
-      ${d('Salario acordado', f.salario ? `${fmt(f.salario)} ${UNIDAD[f.unidad]}${f.desde ? ` desde la semana ${f.desde}` : ''}` : '')}
-      ${d('Pago en el Excel', p.tarifa ? `${fmt(p.tarifa)} ${p.tipo === 'fijo' ? 'por semana' : 'por hora'}` : '')}
+      ${(() => { const a = f.salario ? f : ACORDADOS[n]; return d('Salario acordado', a ? `${fmt(a.salario)} ${UNIDAD[a.unidad]}${a.desde ? ` desde la semana ${a.desde}` : ''}` : ''); })()}
+ ${(f.salario || ACORDADOS[n]) ? '' : d('Pago en el Excel', p.tarifa ? `${fmt(p.tarifa)} ${p.tipo === 'fijo' ? 'por semana' : 'por hora'}` : '')}
       ${d('Forma de pago', PAGO[f.pago])}
       ${d('Banco', esc(f.banco))}${d('Cuenta o IBAN', esc(f.cuenta))}
       ${d('CCSS', f.ccss === true ? 'Asegurado' + (f.asegurado ? ' · ' + esc(f.asegurado) : '') : f.ccss === false ? 'No asegurado' : '')}
