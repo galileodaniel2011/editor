@@ -568,6 +568,7 @@ function vPlanilla(){
     <button class="icono" onclick="cambiarSemana(-1)" ${semanaSel===0?'disabled':''} aria-label="Semana anterior">${svg('izq')}</button>
     <div class="semana-txt"><b>Semana ${s.numero}</b><span>del viernes ${fecha(s.inicio)} al jueves ${fecha(s.fin)}</span></div>
     <button class="icono" onclick="cambiarSemana(1)" ${semanaSel===E.semanas.length-1?'disabled':''} aria-label="Semana siguiente">${svg('der')}</button></div>
+  ${semanaSel===E.semanas.length-1 && E.semanas.length>1 && semanaVacia(s) ? `<div class="barra-excel"><button class="btn peligro chico" onclick="borrarSemana()">Borrar la semana ${s.numero}</button></div>` : ''}
   <section class="sobre" aria-label="Total de la semana">
     <p>A pagar esta semana</p><div class="monto num">${fmt(tn)}</div>
     <div class="det num"><span>${personasTxt(filas.filter(x=>x.c.horas>0||x.f.tipo==='fijo').length)}</span><span>${horasTxt(filas.reduce((a,x)=>a+x.c.horas,0))} horas</span>${tr?`<span>Descuentos ${fmt(tr)}</span>`:''}</div>
