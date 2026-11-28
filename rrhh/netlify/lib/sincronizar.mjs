@@ -2,7 +2,7 @@
 // desde la última lectura, la app toma esa semana del Excel (se conservan los rebajos de préstamo).
 import { getStore } from "@netlify/blobs";
 import "../shared/operaciones.js";
-import { leerExcel, huella, enlaceDescarga } from "./excel.mjs";
+import { leerExcel, huella, enlaceDescarga, deudasDelExcel, deudaDeNota } from "./excel.mjs";
 
 const { aplicarOp } = globalThis.Operaciones;
 const almacen = () => getStore({ name: "planilla-gemelas", consistency: "strong" });
@@ -28,6 +28,7 @@ export async function sincronizarExcel(origen = "automático") {
   if (!semanasX.length) return guardarEstado({ ok: false, mensaje: "El Excel no tiene hojas de semanas." });
 
   const previas = (await st.get("excel-huellas", { type: "json" })) || {};
+  const deudas = deudasDelExcel(semanasX);   // rebajos y préstamos que salen de las notas con "debe"
   for (let intento = 0; intento < 6; intento++) {
     const r = await st.getWithMetadata("estado", { type: "json" });
     if (r === null) return guardarEstado({ ok: false, mensaje: "La app todavía no está instalada." });
@@ -44,14 +45,31 @@ export async function sincronizarExcel(origen = "automático") {
       aplicarOp(est, { t: "semanaCompleta", numero: sx.numero, filas: sx.filas.map(f => ({ ...f, rebajo: rebajos[f.nombre] || 0 })) });
       cambiadas.push(sx.numero);
     }
-    if (cambiadas.length || nuevas.length) {
+    // Deudas del Excel: rebajo de cada semana y préstamos nuevos (reemplazan a los que ya se habían sacado del Excel)
+    let deudaCambio = false;
+    for (const s of est.semanas) {
+      const enExcel = semanasX.find(x => x.numero === s.numero); if (!enExcel) continue;
+      const rx = deudas.rebajos[s.numero] || {};
+      for (const f of s.filas) {
+        const fx = enExcel.filas.find(x => x.nombre === f.nombre);
+        if (!fx || deudaDeNota(fx.nota) === null) continue;   // sin dato de deuda en la nota: se deja el rebajo de la app
+        const nuevo = rx[f.nombre] || 0;
+        if ((+f.rebajo || 0) !== nuevo) { f.rebajo = nuevo; deudaCambio = true; }
+      }
+    }
+    const viejos = est.movimientos || [];
+    const tmp = { semanas: [], movimientos: viejos.filter(m => !/^x\d+$/.test(m.id) && !m.id.startsWith("xl-")) };
+    deudas.prestamos.forEach(m => aplicarOp(tmp, { t: "mov", mov: m }));
+    if (JSON.stringify(tmp.movimientos) !== JSON.stringify(viejos)) { est.movimientos = tmp.movimientos; deudaCambio = true; }
+
+    if (cambiadas.length || nuevas.length || deudaCambio) {
       est.version = (est.version || 0) + 1;
       const w = await st.setJSON("estado", est, { onlyIfMatch: r.etag });
       if (!w.modified) continue;   // alguien guardó al mismo tiempo: se reintenta
     }
     await st.setJSON("excel-huellas", Object.fromEntries(semanasX.map(s => [s.numero, huella(s)])));
-    return guardarEstado({ ok: true, semanas: semanasX.length, cambiadas, nuevas,
-      mensaje: cambiadas.length || nuevas.length ? "Se trajeron cambios del Excel." : "Sin cambios en el Excel." });
+    return guardarEstado({ ok: true, semanas: semanasX.length, cambiadas, nuevas, deudas: deudaCambio,
+      mensaje: cambiadas.length || nuevas.length || deudaCambio ? "Se trajeron cambios del Excel." : "Sin cambios en el Excel." });
   }
   return guardarEstado({ ok: false, mensaje: "La app estaba ocupada. Se intentará de nuevo." });
 }

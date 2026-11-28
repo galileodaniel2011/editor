@@ -728,7 +728,7 @@ async function pintarExcel(leerAhora){
   if (!$('excel-panel')) return;
   const e = r.estado, lista = (t, ns) => ns && ns.length ? `<dt>${t}</dt><dd>${ns.map(n => 'semana ' + n).join(', ')}</dd>` : '';
   p.innerHTML = `<h2>Excel en línea</h2>
-    <p class="nota">${r.configurado ? 'La app lee el Excel de OneDrive cada 30 minutos. Si una semana cambia en el Excel, la app la toma tal como está ahí (los rebajos de préstamo se conservan).' : 'Todavía no hay un Excel conectado.'}</p>
+    <p class="nota">${r.configurado ? 'La app lee el Excel de OneDrive cada 30 minutos. Si una semana cambia en el Excel, la app la toma tal como está ahí. Si la nota dice "debe X", la app ajusta el saldo del préstamo: si la deuda baja, la diferencia se rebaja del pago de esa semana.' : 'Todavía no hay un Excel conectado.'}</p>
     ${e ? `<div class="aviso ${e.ok ? 'ok' : 'grave'}"><i></i><div><b>${esc(e.mensaje)}</b><p>Última lectura ${haceCuanto(e.ultima)} (${esc(e.origen)}).</p></div></div>
       ${(e.cambiadas||[]).length || (e.nuevas||[]).length ? `<dl class="datos">${lista('Semanas actualizadas', e.cambiadas)}${lista('Semanas nuevas', e.nuevas)}</dl>` : ''}` : r.configurado ? '<p class="nota">Todavía no se ha leído. La primera lectura será en menos de 30 minutos.</p>' : ''}
     ${r.configurado ? `<div style="padding:0 16px 16px"><button class="btn sec ancho" onclick="pintarExcel(true).then(()=>refrescar())">Leer el Excel ahora</button></div>` : ''}`;

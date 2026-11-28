@@ -73,3 +73,31 @@ export async function leerExcel(buffer) {
 
 // Huella de una semana: si cambia, la semana cambió en el Excel
 export const huella = s => createHash("sha256").update(JSON.stringify(s.filas.map(f => [f.nombre, f.horas, f.tipo, f.tarifa, f.nota, f.hijos, f.vales]))).digest("hex").slice(0, 20);
+
+// Deuda que dice la nota del Excel: "Pague y debe 170000", "debe 15 mil", "debe 30 mil y 10 mil de un repuesto".
+// "Pague" solo = no debe nada. Si la nota habla de "abonado" o no se entiende, devuelve null (no se toca).
+export function deudaDeNota(nota) {
+  const t = String(nota || "").toLowerCase().replace(/[.,]/g, "");
+  if (/abon/.test(t)) return null;
+  const i = t.indexOf("debe");
+  if (i < 0) return /pagu/.test(t) && !/\d/.test(t) ? 0 : null;
+  let total = 0, hay = false;
+  for (const m of t.slice(i + 4).matchAll(/(\d+(?:\s\d{3})*)\s*(mil)?/g)) {
+    const n = Number(m[1].replace(/\s/g, "")); if (!n) continue;
+    total += m[2] ? n * 1000 : n; hay = true;
+  }
+  return hay ? total : null;
+}
+
+// Recorre las semanas en orden: si la deuda baja, es un rebajo de esa semana; si sube, es un préstamo nuevo.
+export function deudasDelExcel(semanas) {
+  const previa = {}, rebajos = {}, prestamos = [];
+  for (const s of semanas) for (const f of s.filas) {
+    const d = deudaDeNota(f.nota); if (d === null) continue;
+    const antes = previa[f.nombre] || 0;
+    if (d > antes) prestamos.push({ id: `xl-${s.numero}-${f.nombre}`.slice(0, 40), nombre: f.nombre, fecha: s.inicio, tipo: "prestamo", monto: d - antes, nota: `Según el Excel, semana ${s.numero}` });
+    if (d < antes) (rebajos[s.numero] ||= {})[f.nombre] = antes - d;
+    previa[f.nombre] = d;
+  }
+  return { rebajos, prestamos, saldos: previa };
+}
