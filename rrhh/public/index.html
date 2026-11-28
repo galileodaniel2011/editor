@@ -248,6 +248,8 @@ dialog::backdrop{background:rgba(10,16,8,.55)}
 .total-hoja b{font-size:var(--t-xl)}
 .vacio{padding:28px 16px;text-align:center;color:var(--tinta2)}
 @media print{.lateral,.tabbar,.acciones,.icono{display:none}body{display:block;background:#fff}.tabla{display:block;max-height:none;border:0}.solo-cel{display:none}}
+.hoja h3.sub{font-size:var(--t-s);color:var(--tinta2);text-transform:uppercase;letter-spacing:.06em;margin:18px 0 6px}
+.datos dd small{color:var(--tinta2);font-weight:400}
 </style>
 </head>
 <body>
@@ -341,7 +343,7 @@ async function refrescar(){
   catch(e){ if (e.status === 401) salir(e.message); else if (e.status === 0){ conexion = 'sin-senal'; pintarConexion(); } }
 }
 function reemplazarEstado(nuevo, version){
-  const CLAVES = ['semanas','movimientos','vacTomadas','ajusteAguinaldo','ajustes','telefonos','lotes','cosechas','ventas','insumos','compras','bitacora','ciclos','gastos','contratos'];
+  const CLAVES = ['semanas','movimientos','vacTomadas','ajusteAguinaldo','ajustes','telefonos','lotes','cosechas','ventas','insumos','compras','bitacora','ciclos','gastos','contratos','fichas'];
   const igual = !!E && CLAVES.every(k => JSON.stringify(nuevo[k]) === JSON.stringify(E[k]));
   E = nuevo; VERSION = version; guardarLocal();
   if (!igual && typeof VISTAS !== 'undefined' && !hoja.open && document.body.classList.contains('con-sesion')) { try { VISTAS[actual](); } catch(e){ reportarError(e, 'refrescar ' + actual); } }
@@ -366,8 +368,8 @@ function calcFila(f, s){
 function personas(){
   const m = {};
   E.semanas.forEach(s => s.filas.forEach(f => {
-    const c = calcFila(f, s), p = m[f.nombre] ??= {nombre:f.nombre, semanas:0, dias:0, horas:0, bruto:0, brutoAgui:0, extra:0, extraLegal:0, tarifa:0, tipo:'', ultima:''};
-    if (c.horas > 0 || f.tipo === 'fijo'){ p.semanas++; p.ultima = s.fin; }
+    const c = calcFila(f, s), p = m[f.nombre] ??= {nombre:f.nombre, semanas:0, dias:0, horas:0, bruto:0, brutoAgui:0, extra:0, extraLegal:0, tarifa:0, tipo:'', ultima:'', primera:''};
+    if (c.horas > 0 || f.tipo === 'fijo'){ p.semanas++; p.ultima = s.fin; if (!p.primera) p.primera = s.inicio; }
     p.dias += f.horas.filter(h=>+h>0).length;
     p.horas += c.horas; p.bruto += c.bruto; p.extra += c.extra; p.extraLegal += c.extraLegal;
     if (s.inicio >= REGLAS.aguinaldoDesde && s.fin <= REGLAS.aguinaldoHasta) p.brutoAgui += c.bruto;
@@ -724,16 +726,104 @@ function formVac(cod){
 
 // ===== Trabajadores =====
 function vPersonas(){
-  const ps = personas(), lim = E.semanas[E.semanas.length-1].inicio;
-  const act = ps.filter(p=>p.ultima>=lim), ant = ps.filter(p=>!(p.ultima>=lim));
-  const admin = rol() === 'admin', tels = E.telefonos || {};
-  const fila = p => { const dentro = `<span class="l1"><span class="nom">${esc(p.nombre)}</span><span class="pago num" style="font-size:var(--t-m)">${admin ? fmt(p.bruto) : ''}</span></span>
-    <span class="l2 num"><span>${p.semanas} semanas, ${horasTxt(p.horas)} h</span><span>${admin ? (tels[p.nombre] ? 'WhatsApp '+fmtTel(tels[p.nombre]) : 'Sin WhatsApp') : ''}</span></span>`;
-    return admin ? `<li><button class="fila" onclick="formTelefono('${encodeURIComponent(p.nombre)}')" aria-label="Número de WhatsApp de ${esc(p.nombre)}">${dentro}</button></li>` : `<li class="fila" style="cursor:default">${dentro}</li>`; };
+  const ps = personas(), lim = E.semanas[E.semanas.length-1].inicio, fichas = E.fichas || {};
+  const fuera = p => (fichas[p.nombre]||{}).salida;
+  const act = ps.filter(p => p.ultima>=lim && !fuera(p)), ant = ps.filter(p => !(p.ultima>=lim) || fuera(p));
+  const admin = rol() === 'admin';
+  const fila = p => { const f = fichas[p.nombre] || {}, falta = admin && !f.cedula;
+    const dentro = `<span class="l1"><span class="nom">${esc(p.nombre)}${falta ? ' <span class="etq">faltan datos</span>' : ''}</span>${admin ? svg('der') : ''}</span>
+    <span class="l2 num"><span>${esc(f.puesto || 'Sin puesto')}</span><span>${f.salida ? 'Salió el ' + fechaLarga(f.salida) : (f.ingreso || p.primera) ? 'Desde ' + fechaLarga(f.ingreso || p.primera) : ''}</span></span>`;
+    return admin ? `<li><button class="fila" onclick="vFicha('${encodeURIComponent(p.nombre)}')" aria-label="Datos de ${esc(p.nombre)}">${dentro}</button></li>` : `<li class="fila" style="cursor:default">${dentro}</li>`; };
   app(`<div class="titulo"><h1>Trabajadores</h1></div>
-  <p style="color:var(--tinta2);font-size:var(--t-s);margin-top:4px">"Daniel G" y "Daniel" son personas distintas.${admin ? ' Toque un nombre para guardar su WhatsApp y mandarle sus comprobantes.' : ''}</p>
+  <p style="color:var(--tinta2);font-size:var(--t-s);margin-top:4px">"Daniel G" y "Daniel" son personas distintas.${admin ? ' Toque un nombre para ver y completar todos sus datos.' : ''}</p>
   <h2 class="grupo">Trabajando ahora (${act.length})</h2><div class="panel"><ul class="lista">${act.map(fila).join('')}</ul></div>
-  <h2 class="grupo">Trabajaron antes este año (${ant.length})</h2><div class="panel"><ul class="lista">${ant.map(fila).join('')}</ul></div>`);
+  ${ant.length ? `<h2 class="grupo">Ya no trabajan o no vinieron esta semana (${ant.length})</h2><div class="panel"><ul class="lista">${ant.map(fila).join('')}</ul></div>` : ''}`);
+}
+// ===== Expediente del trabajador =====
+const UNIDAD = {hora: 'por hora', dia: 'por día', semana: 'por semana', mes: 'por mes'};
+const PAGO = {efectivo: 'Efectivo', sinpe: 'SINPE Móvil', transferencia: 'Transferencia'};
+function tiempoEntre(desde, hasta){
+  const a = new Date(desde+'T12:00'), b = new Date(hasta+'T12:00');
+  let m = (b.getFullYear()-a.getFullYear())*12 + b.getMonth()-a.getMonth(); if (b.getDate() < a.getDate()) m--;
+  if (m < 0) return '—';
+  const y = Math.floor(m/12), r = m%12;
+  return [y ? plural(y,'año','años') : '', r ? plural(r,'mes','meses') : '', !y && !r ? 'menos de 1 mes' : ''].filter(Boolean).join(' y ');
+}
+function vFicha(cod){
+  const n = decodeURIComponent(cod), p = personas().find(x => x.nombre === n) || {nombre:n, semanas:0, dias:0, horas:0, bruto:0, brutoAgui:0};
+  const f = (E.fichas||{})[n] || {}, tel = (E.telefonos||{})[n], hoy = hoyISO();
+  const ingreso = f.ingreso || p.primera, vac = Math.max(0, Math.round(p.semanas*REGLAS.diasVacPorSemana*10)/10 - (+E.vacTomadas[n]||0));
+  const deuda = saldos()[n] || 0, agui = (p.brutoAgui + (+E.ajusteAguinaldo[n]||0)) / 12;
+  const d = (t, v) => v ? `<dt>${t}</dt><dd>${v}</dd>` : '';
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>${esc(n)}</h2><p>${esc(f.puesto || 'Sin puesto anotado')}${f.salida ? ' · ya no trabaja' : ''}</p></div>${btnCerrar()}</div>
+    <h3 class="sub">Trabajo</h3>
+    <dl class="datos caja">
+      ${d('Fecha de ingreso', ingreso ? fechaLarga(ingreso) + (f.ingreso ? '' : ' <small>(según el Excel)</small>') : '')}
+      ${d('Tiempo en la finca', ingreso ? tiempoEntre(ingreso, f.salida || hoy) : '')}
+      ${d('Salario acordado', f.salario ? `${fmt(f.salario)} ${UNIDAD[f.unidad]}` : '')}
+      ${d('Pago en el Excel', p.tarifa ? `${fmt(p.tarifa)} ${p.tipo === 'fijo' ? 'por semana' : 'por hora'}` : '')}
+      ${d('Forma de pago', PAGO[f.pago])}
+      ${d('Banco', esc(f.banco))}${d('Cuenta o IBAN', esc(f.cuenta))}
+      ${d('CCSS', f.ccss === true ? 'Asegurado' + (f.asegurado ? ' · ' + esc(f.asegurado) : '') : f.ccss === false ? 'No asegurado' : '')}
+      ${d('Fecha de salida', f.salida ? fechaLarga(f.salida) : '')}${d('Motivo de salida', esc(f.motivoSalida))}
+    </dl>
+    <h3 class="sub">Este año</h3>
+    <dl class="datos num caja">
+      ${d('Semanas trabajadas', String(p.semanas))}${d('Días y horas', `${p.dias} días · ${horasTxt(p.horas)} h`)}
+      ${d('Ganó en total', fmt(p.bruto))}${d('Promedio por semana', p.semanas ? fmt(p.bruto/p.semanas) : '')}
+      <dt>Debe de préstamos</dt><dd>${fmt(deuda)}</dd>
+      <dt>Vacaciones disponibles</dt><dd>${horasTxt(vac)} días</dd>
+      <dt>Aguinaldo acumulado</dt><dd>${fmt(agui)}</dd>
+    </dl>
+    <h3 class="sub">Datos personales</h3>
+    <dl class="datos caja">
+      ${d('Cédula', esc(f.cedula))}
+      ${d('Nacimiento', f.nacimiento ? `${fechaLarga(f.nacimiento)} (${tiempoEntre(f.nacimiento, hoy).split(' y ')[0]})` : '')}
+      ${d('WhatsApp', tel ? fmtTel(tel) : '')}${d('Dirección', esc(f.direccion))}
+      ${d('En emergencia llamar a', f.emergencia || f.emergenciaTel ? esc([f.emergencia, f.emergenciaTel].filter(Boolean).join(' · ')) : '')}
+      ${d('Notas', esc(f.notas))}
+    </dl>
+    ${!f.cedula ? '<p class="nota">Faltan datos por completar.</p>' : ''}
+    <button class="btn ancho" onclick="formFicha('${cod}')">Cambiar datos</button></div>`;
+  hoja.showModal();
+}
+function formFicha(cod){
+  const n = decodeURIComponent(cod), f = (E.fichas||{})[n] || {}, p = personas().find(x => x.nombre === n) || {};
+  const tel = (E.telefonos||{})[n] || '', v = k => esc(f[k] || '');
+  const sel = (id, ops, val) => `<select id="${id}"><option value="">—</option>${Object.entries(ops).map(([k,t]) => `<option value="${k}" ${k===val?'selected':''}>${t}</option>`).join('')}</select>`;
+  hoja.innerHTML = `<div class="hoja"><div class="hoja-cab"><div><h2 id="hoja-titulo" tabindex="-1" autofocus>${esc(n)}</h2><p>Datos del trabajador</p></div>${btnCerrar()}</div>
+    <h3 class="sub">Trabajo</h3>
+    <label class="campo">Puesto<small>por ejemplo peón, sembrador, tractorista</small><input id="fi-puesto" value="${v('puesto')}"></label>
+    <label class="campo">Fecha de ingreso${!f.ingreso && p.primera ? `<small>el Excel dice ${fechaLarga(p.primera)}</small>` : ''}<input id="fi-ingreso" type="date" value="${f.ingreso || ''}"></label>
+    <div class="dos"><label class="campo">Salario acordado<input id="fi-salario" class="num" inputmode="decimal" value="${f.salario || ''}" placeholder="₡"></label>
+    <label class="campo">Cada<select id="fi-unidad">${Object.entries(UNIDAD).map(([k,t]) => `<option value="${k}" ${k===(f.unidad||'hora')?'selected':''}>${t.replace('por ','')}</option>`).join('')}</select></label></div>
+    <label class="campo">Forma de pago${sel('fi-pago', PAGO, f.pago)}</label>
+    <div class="dos"><label class="campo">Banco<input id="fi-banco" value="${v('banco')}"></label>
+    <label class="campo">Cuenta o IBAN<input id="fi-cuenta" value="${v('cuenta')}"></label></div>
+    <div class="dos"><label class="campo">CCSS${sel('fi-ccss', {si: 'Asegurado', no: 'No asegurado'}, f.ccss === true ? 'si' : f.ccss === false ? 'no' : '')}</label>
+    <label class="campo">Número de asegurado<input id="fi-asegurado" value="${v('asegurado')}"></label></div>
+    <h3 class="sub">Datos personales</h3>
+    <label class="campo">Cédula<input id="fi-cedula" value="${v('cedula')}" placeholder="0-0000-0000"></label>
+    <div class="dos"><label class="campo">Fecha de nacimiento<input id="fi-nacimiento" type="date" value="${f.nacimiento || ''}"></label>
+    <label class="campo">WhatsApp<input id="fi-tel" inputmode="tel" value="${esc(fmtTel(tel))}" placeholder="8888-8888"></label></div>
+    <label class="campo">Dirección<input id="fi-direccion" value="${v('direccion')}"></label>
+    <div class="dos"><label class="campo">En emergencia llamar a<input id="fi-emergencia" value="${v('emergencia')}" placeholder="Nombre"></label>
+    <label class="campo">Teléfono<input id="fi-emergenciaTel" inputmode="tel" value="${v('emergenciaTel')}"></label></div>
+    <label class="campo">Notas<textarea id="fi-notas" rows="3">${v('notas')}</textarea></label>
+    <h3 class="sub">Si dejó de trabajar</h3>
+    <div class="dos"><label class="campo">Fecha de salida<input id="fi-salida" type="date" value="${f.salida || ''}"></label>
+    <label class="campo">Motivo<input id="fi-motivoSalida" value="${v('motivoSalida')}" placeholder="Renuncia, despido…"></label></div>
+    <button class="btn ancho" onclick="guardarFicha('${cod}')">Guardar datos</button></div>`;
+  hoja.showModal();
+}
+function guardarFicha(cod){
+  const n = decodeURIComponent(cod), val = k => $('fi-'+k).value.trim(), tel = val('tel').replace(/\D/g,'');
+  if (tel && tel.length !== 8) return alert('El WhatsApp debe tener 8 números.');
+  const ficha = {}; ['puesto','ingreso','unidad','pago','banco','cuenta','asegurado','cedula','nacimiento','direccion','emergencia','emergenciaTel','notas','salida','motivoSalida'].forEach(k => ficha[k] = val(k));
+  ficha.salario = num(val('salario')); if (val('ccss')) ficha.ccss = val('ccss') === 'si';
+  cambiar({t:'ficha', nombre:n, ficha});
+  if (tel !== ((E.telefonos||{})[n] || '')) cambiar({t:'telefono', nombre:n, valor:tel});
+  hoja.close(); vPersonas(); vFicha(cod); aviso('Datos guardados');
 }
 
 // ===== Respaldo =====
@@ -785,7 +875,7 @@ async function pintarExcel(leerAhora){
     ${r.configurado ? `<div style="padding:0 16px 16px"><button class="btn sec ancho" onclick="pintarExcel(true).then(()=>refrescar())">Leer el Excel ahora</button></div>` : ''}`;
 }
 function bajar(nombre, contenido, tipo){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([contenido],{type:tipo})); a.download = nombre; a.click(); }
-function exportar(){ const copia = {}; ['semanas','movimientos','vacTomadas','ajusteAguinaldo','ajustes','telefonos','lotes','cosechas','ventas','insumos','compras','bitacora'].forEach(k => copia[k] = E[k]); bajar('copia-planilla-gemelas-'+new Date().toISOString().slice(0,10)+'.json', JSON.stringify(copia), 'application/json'); }
+function exportar(){ const copia = {}; ['semanas','movimientos','vacTomadas','ajusteAguinaldo','ajustes','telefonos','lotes','cosechas','ventas','insumos','compras','bitacora','ciclos','gastos','contratos','fichas'].forEach(k => copia[k] = E[k]); bajar('copia-planilla-gemelas-'+new Date().toISOString().slice(0,10)+'.json', JSON.stringify(copia), 'application/json'); }
 function importar(f){ if(!f) return; const r = new FileReader(); r.onload = () => { try { const d = JSON.parse(r.result); if(!d.semanas) throw 0; if(!confirm('¿Reemplazar todos los datos con los de esta copia?')) return; cambiar({t:'todo', estado:unirAlias(d)}); semanaSel = E.semanas.length-1; ir('inicio'); } catch(e){ alert('Ese archivo no es una copia de esta planilla.'); } }; r.readAsText(f); }
 function exportarCSV(){
   const s = E.semanas[semanaSel], l = [['Trabajador',...DIAS_L,'Horas','Tarifa','Hijos sembrados','Pago siembra','Bruto','Rebajo préstamo','Vales','A pagar','Nota'].join(';')];

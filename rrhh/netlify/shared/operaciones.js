@@ -48,6 +48,17 @@
     pesoFruta: Math.max(0.3, Math.min(5, num(x.pesoFruta) || 1.8)),     // kg promedio por fruta, para estimar la cosecha
     cerrado: !!x.cerrado, fechaCierre: fechaValida(x.fechaCierre), nota: texto(x.nota, 200) });
   const CATEGORIAS_GASTO = ['transporte', 'empaque', 'maquinaria', 'alquiler', 'certificacion', 'mantenimiento', 'otro'];
+  // Expediente del trabajador: solo texto corto, fechas y números
+  const CAMPOS_FICHA = { cedula: 30, puesto: 60, direccion: 200, emergencia: 80, emergenciaTel: 20, banco: 40, cuenta: 40, asegurado: 30, motivoSalida: 120, notas: 500 };
+  function limpiarFicha(f) {
+    const x = {}, fechaOk = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
+    for (const [k, max] of Object.entries(CAMPOS_FICHA)) { const v = String(f[k] ?? '').trim().slice(0, max); if (v) x[k] = v; }
+    for (const k of ['nacimiento', 'ingreso', 'salida']) { const v = fechaOk(f[k]); if (v) x[k] = v; }
+    if (['efectivo', 'sinpe', 'transferencia'].includes(f.pago)) x.pago = f.pago;
+    if (f.ccss === true || f.ccss === false) x.ccss = f.ccss;
+    if (+f.salario > 0) { x.salario = Math.round(+f.salario * 100) / 100; x.unidad = ['hora', 'dia', 'semana', 'mes'].includes(f.unidad) ? f.unidad : 'hora'; }
+    return x;
+  }
   const limpiarGasto = x => ({ id: texto(x.id, 40), fecha: fechaValida(x.fecha), lote: texto(x.lote, 40),
     categoria: CATEGORIAS_GASTO.includes(x.categoria) ? x.categoria : 'otro', monto: Math.max(0, Math.min(1e10, num(x.monto))), nota: texto(x.nota, 200) });
   // Horas de la semana repartidas por lote: { idLote: horas }
@@ -61,7 +72,7 @@
 
   // Qué puede hacer cada rol
   const PERMISOS = {
-    admin: ['fila', 'semanaNueva', 'borrarSemana', 'mov', 'borrarMov', 'mapa', 'todo', 'tarifaHijo', 'ajuste', 'telefono',
+    admin: ['fila', 'semanaNueva', 'borrarSemana', 'mov', 'borrarMov', 'mapa', 'todo', 'tarifaHijo', 'ajuste', 'telefono', 'ficha',
             'lote', 'cosecha', 'borrarCosecha', 'venta', 'borrarVenta',
             'insumo', 'compra', 'borrarCompra', 'bitacora', 'borrarBitacora', 'ciclo', 'borrarCiclo', 'reparto', 'gasto', 'borrarGasto', 'contrato', 'borrarContrato'],
     encargado: ['fila', 'semanaNueva', 'borrarSemana', 'cosecha', 'borrarCosecha', 'bitacora', 'borrarBitacora', 'ciclo', 'reparto']
@@ -70,7 +81,7 @@
 
   // Aplica un cambio sobre el estado. Devuelve true si cambió algo.
   function aplicarOp(E, op) {
-    E.movimientos ||= []; E.vacTomadas ||= {}; E.ajusteAguinaldo ||= {}; E.ajustes ||= {}; E.telefonos ||= {}; E.lotes ||= []; E.cosechas ||= []; E.ventas ||= []; E.insumos ||= []; E.compras ||= []; E.bitacora ||= []; E.ciclos ||= []; E.gastos ||= []; E.contratos ||= [];
+    E.movimientos ||= []; E.vacTomadas ||= {}; E.ajusteAguinaldo ||= {}; E.ajustes ||= {}; E.telefonos ||= {}; E.fichas ||= {}; E.lotes ||= []; E.cosechas ||= []; E.ventas ||= []; E.insumos ||= []; E.compras ||= []; E.bitacora ||= []; E.ciclos ||= []; E.gastos ||= []; E.contratos ||= [];
     switch (op.t) {
       case 'fila': {
         const s = E.semanas.find(x => x.numero === op.semana); if (!s) return false;
@@ -173,6 +184,12 @@
         if (tel) E.telefonos[nombre] = tel; else delete E.telefonos[nombre];
         return true;
       }
+      case 'ficha': {
+        const nombre = String(op.nombre || '').slice(0, 60); if (!nombre) return false;
+        const x = limpiarFicha(op.ficha || {});
+        if (Object.keys(x).length) E.fichas[nombre] = x; else delete E.fichas[nombre];
+        return true;
+      }
       case 'ajuste': {
         if (!['siembraImportada'].includes(op.clave)) return false;
         E.ajustes[op.clave] = !!op.valor; return true;
@@ -182,6 +199,7 @@
         if (!d || !Array.isArray(d.semanas) || !d.semanas.length) return false;
         E.semanas = d.semanas.map(s => ({ numero: num(s.numero), inicio: String(s.inicio), fin: String(s.fin), titulo: '', tarifaHijo: tarifaValida(s.tarifaHijo), reparto: limpiarReparto(s.reparto), filas: (s.filas || []).map(limpiarFila) }));
         E.ajustes = { ...(d.ajustes || {}) }; E.telefonos = { ...(d.telefonos || {}) };
+        E.fichas = {}; Object.entries(d.fichas || {}).forEach(([n, f]) => { const x = limpiarFicha(f || {}); if (Object.keys(x).length) E.fichas[String(n).slice(0, 60)] = x; });
         E.lotes = (d.lotes || []).map(limpiarLote).filter(l => l.id && l.nombre);
         E.cosechas = (d.cosechas || []).map(limpiarCosecha).filter(c => c.id && c.fecha);
         E.ventas = (d.ventas || []).map(limpiarVenta).filter(v => v.id && v.fecha);
