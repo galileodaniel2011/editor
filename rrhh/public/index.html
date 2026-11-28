@@ -294,11 +294,12 @@ const CACHE = 'gemelas-v2', SES = 'gemelas-sesion', VIEJO = 'rrhh-gemelas-v1';
 const leerJSON = k => { try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } };
 const escribirJSON = (k,v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} };
 let SESION = leerJSON(SES), E = null, PEND = [], VERSION = 0, enviando = false, conexion = 'ok';
+if (SESION && (!SESION.token || !SESION.usuario || !SESION.usuario.id)) SESION = null;
 const rol = () => SESION && SESION.usuario ? SESION.usuario.rol : '';
-function guardarLocal(){ escribirJSON(CACHE, {u: SESION && SESION.usuario.id, estado: E, version: VERSION, pend: PEND}); }
+function guardarLocal(){ escribirJSON(CACHE, {u: SESION && SESION.usuario && SESION.usuario.id, estado: E, version: VERSION, pend: PEND}); }
 function cargarLocal(){
   const c = leerJSON(CACHE);
-  if (c && c.estado && SESION && c.u === SESION.usuario.id){ E = c.estado; VERSION = c.version||0; PEND = c.pend||[]; return true; }
+  if (c && c.estado && SESION && SESION.usuario && c.u === SESION.usuario.id){ E = c.estado; VERSION = c.version||0; PEND = c.pend||[]; return true; }
   return false;
 }
 async function api(ruta, datos){
@@ -1930,7 +1931,7 @@ async function arrancar(){
   if (local) mostrarApp();
   try {
     const r = await api('datos');
-    SESION.usuario = r.usuario; escribirJSON(SES, SESION);
+    if (r.usuario) { SESION.usuario = r.usuario; escribirJSON(SES, SESION); }
     if (!PEND.length){ if (local) reemplazarEstado(r.estado, r.version); else { E = r.estado; VERSION = r.version; guardarLocal(); } }
     if (!local) mostrarApp(); else pintarNav();
     sincronizar();
