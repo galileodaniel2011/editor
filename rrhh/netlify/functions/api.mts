@@ -94,6 +94,13 @@ export default async (req: Request) => {
   const cuerpo = req.method === "POST" ? await req.json().catch(() => ({})) : {};
 
   try {
+    // La app avisa cuando algo falla en la pantalla (queda en el registro de Netlify para corregirlo)
+    if (ruta === "error" && req.method === "POST") {
+      const quien = await quienEs(req).catch(() => null);
+      console.error("ERROR EN LA APP", JSON.stringify({ usuario: quien ? quien.nombre : "sin sesión", ...cuerpo }).slice(0, 3000));
+      return json({ ok: true });
+    }
+
     // Pantalla de entrada: ¿ya está instalada? ¿quiénes pueden entrar?
     if (ruta === "inicio" && req.method === "GET") {
       const { lista } = await leerUsuarios();

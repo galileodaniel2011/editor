@@ -339,7 +339,7 @@ function reemplazarEstado(nuevo, version){
   const CLAVES = ['semanas','movimientos','vacTomadas','ajusteAguinaldo','ajustes','telefonos','lotes','cosechas','ventas','insumos','compras','bitacora','ciclos','gastos','contratos'];
   const igual = !!E && CLAVES.every(k => JSON.stringify(nuevo[k]) === JSON.stringify(E[k]));
   E = nuevo; VERSION = version; guardarLocal();
-  if (!igual && typeof VISTAS !== 'undefined' && !hoja.open && document.body.classList.contains('con-sesion')) VISTAS[actual]();
+  if (!igual && typeof VISTAS !== 'undefined' && !hoja.open && document.body.classList.contains('con-sesion')) { try { VISTAS[actual](); } catch(e){ reportarError(e, 'refrescar ' + actual); } }
 }
 addEventListener('online', () => { sincronizar(); refrescar(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { sincronizar(); refrescar(); } });
@@ -422,6 +422,27 @@ const PINA = `<svg width="40" height="37" viewBox="2 0 37 34" aria-hidden="true"
 const MARCA = `${PINA}<div>Las Gemelas<small>Planilla de la finca</small></div>`;
 const MARCA_GRANDE = `<div class="marca marca-grande">${PINA.replace(/width="40" height="37"/,'width="78" height="72"')}<div>Las Gemelas<small>Planilla de la finca</small></div></div>`;
 
+// ===== Si algo falla: mensaje en pantalla y aviso al servidor (en vez de quedar en blanco) =====
+let ultimoErrorEnviado = 0;
+function reportarError(err, donde){
+  try {
+    const msg = String(err && (err.message || err) || 'Error'), pila = String(err && err.stack || '').slice(0, 1500);
+    if (Date.now() - ultimoErrorEnviado > 5000){ ultimoErrorEnviado = Date.now();
+      fetch('/api/error', {method:'POST', headers:{'content-type':'application/json', ...(SESION ? {authorization: 'Bearer ' + SESION.token} : {})},
+        body: JSON.stringify({mensaje: msg, pila, donde, vista: typeof actual !== 'undefined' ? actual : '', navegador: navigator.userAgent.slice(0, 160)})}).catch(()=>{}); }
+    const m = document.getElementById('app');
+    if (m) m.innerHTML = `<section class="panel" style="margin-top:16px"><h2>Algo falló al mostrar esta pantalla</h2>
+      <p class="nota">Ya se avisó para corregirlo. Pruebe recargar. Si sigue igual, use "Volver a cargar los datos".</p>
+      <p class="nota num" style="font-size:13px">${esc(msg)}</p>
+      <div style="padding:0 16px 16px;display:flex;flex-direction:column;gap:10px">
+        <button class="btn ancho" onclick="location.reload()">Recargar</button>
+        <button class="btn sec ancho" onclick="try{localStorage.removeItem(CACHE)}catch(e){};location.reload()">Volver a cargar los datos</button>
+        ${typeof actual !== 'undefined' && actual !== 'inicio' ? `<button class="btn sec ancho" onclick="ir('planilla')">Ir a la planilla</button>` : ''}</div></section>`;
+  } catch(e){}
+}
+addEventListener('error', e => reportarError(e.error || e.message, 'ventana'));
+addEventListener('unhandledrejection', e => reportarError(e.reason, 'promesa'));
+
 // ===== Navegación =====
 const SECCIONES = [
   ['inicio','Inicio'], ['planilla','Planilla'], ['siembra','Siembra'], ['cosecha','Cosecha'], ['lotes','Lotes'], ['organico','Orgánico'], ['prestamos','Préstamos'], ['aguinaldo','Aguinaldo'],
@@ -445,7 +466,12 @@ function pintarNav(){
     + `<button ${enMas?'aria-current="page"':''} onclick="abrirMas()">${svg('mas')}Más</button>`;
   pintarConexion();
 }
-function ir(k){ if (!miRol().secciones.includes(k)) k = miRol().inicio; actual = k; pintarNav(); VISTAS[k](); window.scrollTo(0,0); }
+function ir(k){
+  if (!miRol().secciones.includes(k)) k = miRol().inicio; actual = k;
+  try { pintarNav(); const r = VISTAS[k](); if (r && r.catch) r.catch(e => reportarError(e, 'vista ' + k)); }
+  catch(e){ reportarError(e, 'vista ' + k); }
+  window.scrollTo(0,0);
+}
 function abrirMas(){
   const r = miRol(), extra = SECCIONES.filter(([k]) => r.secciones.includes(k) && !r.cel.includes(k));
   const fila = (accion, texto, icono) => `<li><button class="fila" onclick="${accion}"><span class="l1"><span class="nom">${texto}</span>${svg(icono)}</span></button></li>`;
