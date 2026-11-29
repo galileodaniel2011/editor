@@ -383,9 +383,11 @@ const ordenPrimeros = n => { const i = PRIMEROS.indexOf(n); return i < 0 ? PRIME
 const primerosArriba = (lista, nom) => lista.map((x, k) => [x, k]).sort((a, b) => ordenPrimeros(nom(a[0])) - ordenPrimeros(nom(b[0])) || a[1] - b[1]).map(z => z[0]);
 // Salario acordado en la ficha que aplica a una semana (solo por hora o por semana)
 const ACORDADOS = {Oliver: {salario: 1800, unidad: 'hora', desde: 49}};   // igual que en el servidor
-function tarifaAcordada(nombre, numero){
+// Solo manda si tiene "desde la semana": nunca cambia semanas anteriores a esa (ni las ya pagadas)
+function tarifaAcordada(nombre, numero, paraNueva){
   const fi = (E.fichas||{})[nombre], f = fi && fi.salario ? fi : ACORDADOS[nombre];
-  if (!f || !f.salario || !['hora','semana'].includes(f.unidad) || numero < (f.desde||0)) return null;
+  if (!f || !f.salario || !['hora','semana'].includes(f.unidad)) return null;
+  if (f.desde ? numero < f.desde : !paraNueva) return null;
   return {tarifa: f.salario, tipo: f.unidad === 'semana' ? 'fijo' : 'hora'};
 }
 // Corrige en la planilla las tarifas que no coinciden con lo acordado
@@ -672,7 +674,7 @@ function crearSemana(){
   const {u, numero, inicio, fin} = proximaSemana();
   const elegidos = new Set([...hoja.querySelectorAll('.marcas input:checked')].map(c => +c.value));
   cambiar({t:'semanaNueva', semana:{numero, inicio, fin,
-    filas: u.filas.filter((f,i) => elegidos.has(i)).map(f => { const a = tarifaAcordada(f.nombre, numero); return {nombre:f.nombre, horas:[0,0,0,0,0,0,0], tipo:a ? a.tipo : f.tipo, tarifa:a ? a.tarifa : f.tarifa, nota:'', rebajo:0}; })}});
+    filas: u.filas.filter((f,i) => elegidos.has(i)).map(f => { const a = tarifaAcordada(f.nombre, numero, true); return {nombre:f.nombre, horas:[0,0,0,0,0,0,0], tipo:a ? a.tipo : f.tipo, tarifa:a ? a.tarifa : f.tarifa, nota:'', rebajo:0}; })}});
   hoja.close(); semanaSel = E.semanas.length-1; filtro = ''; ir('planilla');
 }
 function borrarSemana(){
@@ -830,7 +832,7 @@ function formFicha(cod){
     <label class="campo">Fecha de ingreso${!f.ingreso && p.primera ? `<small>el Excel dice ${fechaLarga(p.primera)}</small>` : ''}<input id="fi-ingreso" type="date" value="${f.ingreso || ''}"></label>
     <div class="dos"><label class="campo">Salario acordado<input id="fi-salario" class="num" inputmode="decimal" value="${f.salario || ''}" placeholder="₡"></label>
     <label class="campo">Cada<select id="fi-unidad">${Object.entries(UNIDAD).map(([k,t]) => `<option value="${k}" ${k===(f.unidad||'hora')?'selected':''}>${t.replace('por ','')}</option>`).join('')}</select></label></div>
-    <label class="campo">Desde la semana<small>déjelo vacío si es desde siempre</small><input id="fi-desde" class="num" inputmode="numeric" value="${f.desde || ''}" placeholder="—"></label>
+    <label class="campo">Desde la semana<small>la planilla cambia desde esa semana; si queda vacío, solo se usa para semanas nuevas</small><input id="fi-desde" class="num" inputmode="numeric" value="${f.desde || ''}" placeholder="—"></label>
     <label class="campo">Forma de pago${sel('fi-pago', PAGO, f.pago)}</label>
     <div class="dos"><label class="campo">Banco<input id="fi-banco" value="${v('banco')}"></label>
     <label class="campo">Cuenta o IBAN<input id="fi-cuenta" value="${v('cuenta')}"></label></div>
@@ -873,6 +875,36 @@ function vRespaldo(){
   ${viejo && viejo.semanas ? `<section class="panel"><h2>Datos anotados antes en este teléfono</h2><p class="nota">Este teléfono tiene ${viejo.semanas.length} semanas guardadas de antes de usar usuarios. Súbalas solo si esos datos son más nuevos que los del servidor: reemplazan todo.</p>
     <div style="padding:0 16px 16px"><button class="btn peligro ancho" onclick="if(confirm('¿Reemplazar todos los datos del servidor con los de este teléfono?')){cambiar({t:'todo',estado:unirAlias(leerJSON(VIEJO))});semanaSel=E.semanas.length-1;ir('inicio')}">Subir los datos de este teléfono</button></div></section>` : ''}`);
   pintarExcel(false);
+  if (rol() === 'admin') pintarHistorial();
+}
+// ===== Historial de cambios =====
+function describirOp(o){
+  const sem = o.semana ? ` (semana ${o.semana})` : '', f = o.fila || {};
+  switch (o.t){
+    case 'fila': return `Cambió a ${f.nombre}${sem}: ${horasTxt((f.horas||[]).reduce((a,b)=>a+(+b||0),0))} h, tarifa ${fmt(f.tarifa)}${f.tipo==='fijo'?' por semana':' por hora'}${+f.rebajo?`, rebajo ${fmt(f.rebajo)}`:''}${+f.vales?`, vales ${fmt(f.vales)}`:''}${+f.hijos?`, ${f.hijos} hijos`:''}`;
+    case 'ficha': { const x = o.ficha || {}; return `Datos de ${o.nombre}${x.salario ? `: salario ${fmt(x.salario)} por ${x.unidad}${x.desde ? ' desde la semana ' + x.desde : ' (sin "desde")'}` : ''}`; }
+    case 'mov': { const m = o.mov || {}; return `${m.tipo === 'abono' ? 'Abono' : m.tipo === 'adelanto' ? 'Adelanto' : 'Préstamo'} de ${m.nombre}: ${fmt(m.monto)} (${m.fecha || ''})`; }
+    case 'borrarMov': return 'Borró un préstamo o abono';
+    case 'mapa': return `${o.mapa === 'vacTomadas' ? 'Vacaciones tomadas' : 'Ajuste de aguinaldo'} de ${o.nombre}: ${o.mapa === 'vacTomadas' ? o.valor + ' días' : fmt(o.valor)}`;
+    case 'semanaNueva': return `Empezó la semana ${(o.semana||{}).numero}`;
+    case 'borrarSemana': return `Borró la semana ${o.numero}`;
+    case 'telefono': return `WhatsApp de ${o.nombre}`;
+    case 'todo': return 'Reemplazó todos los datos con una copia';
+    case 'excel': return `Lectura del Excel: ${[(o.cambiadas||[]).length ? 'semanas ' + o.cambiadas.join(', ') : '', (o.nuevas||[]).length ? 'nuevas ' + o.nuevas.join(', ') : '', o.deudas ? 'deudas ajustadas' : '', o.tarifasReparadas ? o.tarifasReparadas + ' tarifas corregidas' : ''].filter(Boolean).join('; ') || 'sin cambios'}`;
+    default: return {cosecha:'Anotó cosecha', venta:'Anotó venta', gasto:'Anotó gasto', ciclo:'Cambió un ciclo', lote:'Cambió un lote', bitacora:'Bitácora orgánica', contrato:'Cambió un contrato', compra:'Compra de insumo', insumo:'Cambió un insumo', reparto:'Horas por lote' + sem}[o.t] || o.t;
+  }
+}
+async function pintarHistorial(){
+  const cont = document.createElement('section'); cont.className = 'panel'; cont.id = 'historial';
+  cont.innerHTML = '<h2>Historial de cambios</h2><p class="nota">Cargando…</p>'; $('app').appendChild(cont);
+  try {
+    const r = await api('historial');
+    const filas = r.historial.map(h => { let o = {}; try { o = JSON.parse(h.op); } catch(e){} const d = new Date(h.fecha);
+      return `<li class="fila" style="cursor:default"><span class="l1"><span class="nom" style="font-size:var(--t-s)">${esc(describirOp(o))}</span></span>
+        <span class="l2"><span>${esc(h.usuario)}</span><span>${d.toLocaleDateString('es-CR')} ${d.toLocaleTimeString('es-CR',{hour:'2-digit',minute:'2-digit'})}</span></span></li>`; }).join('');
+    cont.innerHTML = `<h2>Historial de cambios</h2><p class="nota">Lo último que se cambió, quién y cuándo.${r.respaldos.length ? ` Hay respaldo automático de ${plural(r.respaldos.length,'día','días')} (el último del ${fechaLarga(r.respaldos[0])}).` : ''}</p>
+      ${filas ? `<ul class="lista">${filas}</ul>` : '<p class="vacio">Todavía no hay cambios registrados.</p>'}`;
+  } catch(e){ cont.innerHTML = `<h2>Historial de cambios</h2><p class="nota">${esc(e.message)}</p>`; }
 }
 // Botón para traer los cambios del Excel en el momento (solo administrador)
 const botonExcel = () => rol() === 'admin' ? `<button class="btn sec chico" onclick="actualizarExcel(this)">↻ Actualizar del Excel</button>` : '';

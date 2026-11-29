@@ -17,7 +17,7 @@ function aplicarAcordados(est) {
     if (!f.salario) { Object.assign(f, a); cambio = true; }
   }
   for (const [n, f] of Object.entries(est.fichas)) {
-    if (!f.salario || !["hora", "semana"].includes(f.unidad)) continue;
+    if (!f.salario || !f.desde || !["hora", "semana"].includes(f.unidad)) continue;   // sin "desde" no se toca ninguna semana
     const tipo = f.unidad === "semana" ? "fijo" : "hora";
     for (const s of est.semanas) {
       if (s.numero < (f.desde || 0)) continue;
@@ -82,15 +82,32 @@ export async function sincronizarExcel(origen = "automático") {
     deudas.prestamos.forEach(m => aplicarOp(tmp, { t: "mov", mov: m }));
     if (JSON.stringify(tmp.movimientos) !== JSON.stringify(viejos)) { est.movimientos = tmp.movimientos; deudaCambio = true; }
 
-    const tarifaCambio = aplicarAcordados(est);
+    // Reparación: la tarifa de cada semana del Excel vuelve a ser la del Excel, salvo desde la semana acordada en la ficha
+    let reparadas = 0;
+    for (const s of est.semanas) {
+      const sx = semanasX.find(x => x.numero === s.numero); if (!sx) continue;
+      for (const f of s.filas) {
+        const fi = (est.fichas || {})[f.nombre] || {};
+        if (fi.salario && fi.desde && ["hora", "semana"].includes(fi.unidad) && s.numero >= fi.desde) continue;
+        const fx = sx.filas.find(x => x.nombre === f.nombre);
+        if (fx && (f.tipo !== fx.tipo || +f.tarifa !== +fx.tarifa)) { f.tipo = fx.tipo; f.tarifa = fx.tarifa; reparadas++; }
+      }
+    }
+    const tarifaCambio = aplicarAcordados(est) || reparadas > 0;
     if (cambiadas.length || nuevas.length || deudaCambio || tarifaCambio) {
       est.version = (est.version || 0) + 1;
       const w = await st.setJSON("estado", est, { onlyIfMatch: r.etag });
       if (!w.modified) continue;   // alguien guardó al mismo tiempo: se reintenta
+      try {
+        const h = await st.getWithMetadata("historial", { type: "json" });
+        const lista = (h && h.data) || [];
+        lista.push({ fecha: ahora, usuario: `Excel (${origen})`, op: JSON.stringify({ t: "excel", cambiadas, nuevas, deudas: deudaCambio, tarifasReparadas: reparadas }) });
+        await st.setJSON("historial", lista.slice(-2000), h ? { onlyIfMatch: h.etag } : { onlyIfNew: true });
+      } catch {}
     }
     await st.setJSON("excel-huellas", Object.fromEntries(semanasX.map(s => [s.numero, huella(s)])));
     return guardarEstado({ ok: true, semanas: semanasX.length, cambiadas, nuevas, deudas: deudaCambio,
-      tarifas: tarifaCambio, mensaje: cambiadas.length || nuevas.length || deudaCambio || tarifaCambio ? "Se trajeron cambios del Excel." : "Sin cambios en el Excel." });
+      tarifas: tarifaCambio, reparadas, mensaje: reparadas ? `Se corrigieron ${reparadas} tarifas para que coincidan con el Excel.` : cambiadas.length || nuevas.length || deudaCambio || tarifaCambio ? "Se trajeron cambios del Excel." : "Sin cambios en el Excel." });
   }
   return guardarEstado({ ok: false, mensaje: "La app estaba ocupada. Se intentará de nuevo." });
 }

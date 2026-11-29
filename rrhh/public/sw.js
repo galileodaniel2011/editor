@@ -1,5 +1,5 @@
 // Permite abrir la app sin señal. Los datos (/api) nunca se guardan aquí: siempre van al servidor.
-const VERSION = 'gemelas-v2-12';
+const VERSION = 'gemelas-v2-13';
 const BASE = ['/', '/operaciones.js', '/lib/jspdf.umd.min.js', '/lib/jspdf.plugin.autotable.min.js', '/manifest.webmanifest', '/iconos/icono-192.png', '/iconos/icono-512.png'];
 
 self.addEventListener('install', e => {

@@ -20,6 +20,20 @@ const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const error = (mensaje: string, status = 400, extra = {}) => json({ error: mensaje, ...extra }, status);
 
+// ---------- Historial de cambios (quién, cuándo y qué) ----------
+async function guardarHistorial(usuario: string, ops: any[]) {
+  const st = almacen();
+  for (let i = 0; i < 4; i++) {
+    const r = await st.getWithMetadata("historial", { type: "json" }) as any;
+    const lista = (r && r.data) || [];
+    const fecha = new Date().toISOString();
+    ops.forEach(op => lista.push({ fecha, usuario, op: JSON.stringify(op).slice(0, 600) }));
+    const nueva = lista.slice(-2000);
+    const w = r ? await st.setJSON("historial", nueva, { onlyIfMatch: r.etag }) : await st.setJSON("historial", nueva, { onlyIfNew: true });
+    if (w.modified) return;
+  }
+}
+
 // ---------- PIN ----------
 const pinValido = (pin: unknown) => typeof pin === "string" && /^\d{4}$/.test(pin);
 function hashPin(pin: string, sal = randomBytes(16).toString("hex")) {
@@ -157,12 +171,27 @@ export default async (req: Request) => {
         if (!e) return error("Todavía no hay datos.", 404);
         const est = e.estado;
         let rechazados = 0;
-        for (const op of ops) { if (permitido(op, yo.rol)) aplicarOp(est, op); else rechazados++; }
+        const hoy = new Date().toISOString().slice(0, 10);
+        // Respaldo del día: el estado como estaba antes del primer cambio de cada día
+        await almacen().setJSON(`respaldo-${hoy}`, est, { onlyIfNew: true }).catch(() => {});
+        const hechos: any[] = [];
+        for (const op of ops) { if (permitido(op, yo.rol) && aplicarOp(est, op)) hechos.push(op); else if (!permitido(op, yo.rol)) rechazados++; }
         est.version = (est.version || 0) + 1;
         const r = await almacen().setJSON("estado", est, { onlyIfMatch: e.etag });
-        if (r.modified) return json({ estado: est, version: est.version, rechazados });
+        if (r.modified) {
+          if (hechos.length) await guardarHistorial(yo.nombre, hechos).catch(() => {});
+          return json({ estado: est, version: est.version, rechazados });
+        }
       }
       return error("Hay muchos cambios al mismo tiempo. Intente de nuevo.", 409);
+    }
+
+    // Historial de cambios (solo administrador)
+    if (ruta === "historial" && req.method === "GET") {
+      if (yo.rol !== "admin") return error("Solo el administrador puede ver el historial.", 403);
+      const lista = ((await almacen().get("historial", { type: "json" })) || []) as any[];
+      const { blobs } = await almacen().list({ prefix: "respaldo-" });
+      return json({ historial: lista.slice(-300).reverse(), respaldos: blobs.map(b => b.key.slice(9)).sort().reverse() });
     }
 
     // Siembra de semanas anteriores sacada del Excel (se trae una sola vez desde la app)
